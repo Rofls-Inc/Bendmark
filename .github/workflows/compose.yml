@@ -157,7 +157,7 @@ jobs:
           python3 scripts/compose_smoke.py --base-url http://localhost:5173/api \
             --scenario testdata/scenarios/smoke-emulator.json --emulator-mode healthy
 
-      - name: Emulator reports a confirmed limit in reject mode
+      - name: Emulator reports a confirmed limit and saves run telemetry in reject mode
         timeout-minutes: 2
         env:
           SMOKE_EMULATOR_MODE: reject
@@ -166,8 +166,9 @@ jobs:
             up -d --no-deps --force-recreate --wait --wait-timeout 60 emulator
           # 3 workers / 0.25 s = 12 RPS. 10.5 RPS leaves scheduling margin
           # below capacity and stays within the 15% tolerance.
-          python3 scripts/compose_smoke.py --base-url http://localhost:5173/api \
-            --scenario testdata/scenarios/smoke-emulator.json --emulator-mode reject --expected-limit-rps 12
+          python3 scripts/compose_smoke.py --base-url http://localhost:5080 \
+            --scenario testdata/scenarios/smoke-emulator.json --emulator-mode reject \
+            --expected-limit-rps 12 --check-telemetry
 
       - name: Logs
         if: failure()
