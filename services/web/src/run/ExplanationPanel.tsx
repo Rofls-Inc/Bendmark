@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { explainRun } from '../api/client'
-import type { RunExplanation } from '../api/types'
+import { Link, useNavigate } from 'react-router'
+import { explainRun, startExperiment } from '../api/client'
+import type { EmulatorExperimentPlan, RunExplanation } from '../api/types'
+import { ExperimentSettings } from './ExperimentResult'
 import { formatNumber } from './view'
 
 type State =
@@ -18,8 +19,12 @@ const metricLabels: Record<RunExplanation['facts'][number]['metric'], { label: s
 }
 
 export function ExplanationPanel({ runId }: { runId: string }) {
+  const navigate = useNavigate()
   const [state, setState] = useState<State>({ kind: 'idle' })
+  const [starting, setStarting] = useState(false)
+  const [experimentError, setExperimentError] = useState('')
   const pending = useRef<AbortController | null>(null)
+  const plan = state.kind === 'ready' ? state.explanation.experiment_plan : undefined
   useEffect(() => () => pending.current?.abort(), [])
 
   async function generate() {
@@ -44,6 +49,21 @@ export function ExplanationPanel({ runId }: { runId: string }) {
     }
   }
 
+  async function checkHypothesis(plan: EmulatorExperimentPlan) {
+    if (starting)
+      return
+    setStarting(true)
+    setExperimentError('')
+    try {
+      const { id } = await startExperiment(runId, plan.parameter)
+      void navigate(`/runs/${encodeURIComponent(id)}`)
+    } catch (error) {
+      setExperimentError(error instanceof Error ? error.message : 'Не удалось запустить эксперимент.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
   return (
     <section className="panel explanation" aria-label="GPT-объяснение">
       <h2>GPT-объяснение</h2>
@@ -65,6 +85,16 @@ export function ExplanationPanel({ runId }: { runId: string }) {
           </ul>
           <h3>Проверочный эксперимент</h3>
           <p>{state.explanation.experiment}</p>
+          {plan && (
+            <>
+              <ExperimentSettings plan={plan} />
+              <p className="hint">Повторим исходный сценарий. Новое значение останется в настройках Лаборатории.</p>
+              <button type="button" disabled={starting} onClick={() => void checkHypothesis(plan)}>
+                {starting ? 'Запускаем…' : 'Проверить гипотезу'}
+              </button>
+              {experimentError && <p className="alert" role="alert">{experimentError}</p>}
+            </>
+          )}
           {!!state.explanation.sources?.length && (
             <>
               <h3 id="similar-reports-heading">Похожие разборы</h3>

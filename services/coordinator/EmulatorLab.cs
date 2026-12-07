@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
 
 namespace Bendmark.Coordinator;
 
@@ -42,6 +44,61 @@ internal sealed class EmulatorLab(IHttpClientFactory clients, IConfiguration con
 
     public Task<IResult> ReadAsync(CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Get, null, cancellationToken);
+
+    public async Task<IResult> StartExperimentAsync(Run baseline, string? parameter, int agentCount,
+        RunStore store, RunQueue queue, CancellationToken cancellationToken)
+    {
+        var target = TelemetryOptions.ParseHttpUrl(baseline.Scenario.Target?.Url);
+        var plan = EmulatorExperimentPlan.Options(baseline).FirstOrDefault(plan => plan.Parameter == parameter);
+        if (_origin is null || target is null || baseline.Scenario.Target?.Method != "GET" || plan is null ||
+            Uri.Compare(target, new Uri(_origin, "/work"), UriComponents.HttpRequestUrl, UriFormat.SafeUnescaped,
+                StringComparison.Ordinal) != 0)
+            return Conflict("Для этого прогона и параметра проверочный эксперимент недоступен.");
+        if (baseline.AgentCount != agentCount)
+            return Conflict("Верни число агентов исходного прогона перед экспериментом.");
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (store.HasPendingTarget(Manages))
+                return Conflict("Дождись завершения других прогонов на эмуляторе.");
+
+            var (readStatus, existing) = await RequestAsync(HttpMethod.Get, null, cancellationToken);
+            if (readStatus != HttpStatusCode.OK || ParseConfiguration(existing) is not { } current)
+                return Unavailable();
+            if (!JsonElement.DeepEquals(current.Settings, baseline.EmulatorConfiguration!.Settings))
+                return Conflict("Настройки эмулятора изменились. Восстанови настройки исходного прогона в Лаборатории.");
+
+            var desired = JsonObject.Create(current.Settings)!;
+            desired[plan.Parameter] = plan.After;
+            // После начала изменения доводим его до постановки прогона в очередь даже при закрытии вкладки.
+            cancellationToken.ThrowIfCancellationRequested();
+            using var body = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(desired));
+            var (writeStatus, updated) = await RequestAsync(HttpMethod.Put, body, CancellationToken.None);
+            if (writeStatus == HttpStatusCode.Conflict)
+                return Conflict("Эмулятор сейчас обрабатывает запросы. Повтори эксперимент после их завершения.");
+            if (writeStatus != HttpStatusCode.OK || ParseConfiguration(updated) is not { } configuration)
+                return Unavailable();
+
+            Run run;
+            try
+            {
+                run = store.Create(baseline.Scenario, baseline.AgentCount, configuration, new(baseline.Id, plan));
+            }
+            catch (SqliteException)
+            {
+                using var restore = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(current.Settings));
+                await RequestAsync(HttpMethod.Put, restore, CancellationToken.None);
+                throw;
+            }
+            queue.Enqueue(run.Id);
+            return Results.Created($"/runs/{run.Id}", new { run.Id, run.Status });
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     public async Task<IResult> UpdateAsync(HttpRequest request, RunStore store, CancellationToken cancellationToken)
     {
@@ -131,6 +188,9 @@ internal sealed class EmulatorLab(IHttpClientFactory clients, IConfiguration con
     private static IResult Unavailable() =>
         Results.Problem("Эмулятор недоступен. В Compose его запускает профиль emulator.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private static IResult Conflict(string detail) =>
+        Results.Problem(detail, statusCode: StatusCodes.Status409Conflict);
 
     public void Dispose() => _gate.Dispose();
 }

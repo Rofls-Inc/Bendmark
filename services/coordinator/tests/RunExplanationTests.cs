@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +13,95 @@ namespace Bendmark.Coordinator.Tests;
 
 public sealed class RunExplanationTests
 {
+    [Theory]
+    [InlineData("workers", 3, 6, 14)]
+    [InlineData("queue_size", 2, 4, 20)]
+    public async Task Experiment_changes_only_the_selected_setting_and_reuses_the_original_scenario(
+        string parameter, int before, int after, double threshold)
+    {
+        var emulator = WebApplication.CreateSlimBuilder();
+        emulator.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var control = emulator.Build();
+        var original = JsonSerializer.SerializeToElement(new { mode = "saturation", workers = 3, queue_size = 2, seed = "7" });
+        var settings = original;
+        control.MapGet("/config", () => Results.Ok(new { settings, capacity_rps = 12 }));
+        control.MapPut("/config", (JsonElement desired) =>
+        {
+            settings = desired.Clone();
+            return Results.Ok(new { settings, capacity_rps = settings.GetProperty("workers").GetInt32() * 4 });
+        });
+        await control.StartAsync();
+        var origin = control.Urls.Single();
+
+        using var provider = new OpenAiStub(async request =>
+        {
+            var body = await request.Content!.ReadFromJsonAsync<JsonElement>();
+            using var input = JsonDocument.Parse(body.GetProperty("input").GetString()!);
+            var options = input.RootElement.GetProperty("experiment_options");
+            Assert.Equal(2, options.GetArrayLength());
+            return ModelAnswer("""{"step_index":1,"metric":"error_rate_percent"}""", experimentParameter: parameter);
+        });
+        await using var factory = NewFactory();
+        factory.Settings["Emulator:Origin"] = origin;
+        await using var host = WithProvider(factory, provider);
+        using var client = host.CreateClient();
+        var store = host.Services.GetRequiredService<RunStore>();
+        var scenario = new Scenario
+        {
+            Name = "Насыщение",
+            Target = new Target { Url = origin + "/work", Method = "GET" },
+            Steps = [new Step { TargetRps = 18, DurationSeconds = 10 }],
+        };
+        var baseline = store.Create(scenario, emulatorConfiguration: new(original, 12));
+        Assert.NotNull(store.TryStart(baseline.Id));
+        Assert.True(store.AddStep(baseline.Id, StepResultDto.Create(1, 18, 10, 180, 18,
+            new LatencyDto { P50 = 250, P90 = 500, P99 = 800 }, 72, 0, 100)));
+        Assert.True(store.TryFinish(baseline.Id, RunStatus.Completed, null, new Analysis
+        {
+            Status = AnalysisStatus.Found,
+            FailedStepIndex = 1,
+            AnalyzedSteps = 1,
+            Reasons = [],
+            Message = "Насыщение",
+        }));
+
+        using var explanation = await Explain(client, baseline.Id);
+        Assert.Equal(HttpStatusCode.OK, explanation.StatusCode);
+        var plan = (await Api.ReadJsonAsync(explanation)).GetProperty("experiment_plan");
+        Assert.Equal(parameter, plan.GetProperty("parameter").GetString());
+        Assert.Equal(before, plan.GetProperty("before").GetInt32());
+        Assert.Equal(after, plan.GetProperty("after").GetInt32());
+        Assert.Equal(threshold, plan.GetProperty("threshold").GetDouble());
+        Assert.True(JsonElement.DeepEquals(original, settings));
+
+        var endpoint = $"/runs/{baseline.Id}/experiment";
+        using var invalid = await client.PostAsJsonAsync(endpoint, new { parameter = "mode" });
+        Assert.Equal(HttpStatusCode.Conflict, invalid.StatusCode);
+        Assert.True(JsonElement.DeepEquals(original, settings));
+
+        using var started = await client.PostAsJsonAsync(endpoint, new { parameter });
+        Assert.Equal(HttpStatusCode.Created, started.StatusCode);
+        var repeatId = (await Api.ReadJsonAsync(started)).GetProperty("id").GetGuid();
+        Assert.Equal(repeatId, await factory.Agent.WaitStartedAsync());
+        var repeated = store.Get(repeatId)!;
+        Assert.Equal(scenario.Target, repeated.Scenario.Target);
+        Assert.Equal(scenario.Steps, repeated.Scenario.Steps);
+        Assert.Equal(baseline.Id, repeated.Experiment!.BaselineId);
+        Assert.Equal(parameter, repeated.Experiment.Plan.Parameter);
+        Assert.Equal(after, repeated.EmulatorConfiguration!.Settings.GetProperty(parameter).GetInt32());
+        foreach (var property in original.EnumerateObject().Where(property => property.Name != parameter))
+            Assert.True(JsonElement.DeepEquals(property.Value, settings.GetProperty(property.Name)));
+
+        using var busy = await client.PostAsJsonAsync(endpoint, new { parameter });
+        Assert.Equal(HttpStatusCode.Conflict, busy.StatusCode);
+        factory.Agent.SendStep(StepResultDto.Create(1, 18, 10, 180, 18,
+            new LatencyDto { P50 = 250, P90 = 253, P99 = 255 }, 0, 0, 174));
+        factory.Agent.Finish();
+        await Api.WaitForStatusAsync(client, repeatId, "completed");
+        using var stale = await client.PostAsJsonAsync(endpoint, new { parameter });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+    }
+
     [Fact]
     public async Task Generated_facts_resolve_to_saved_measurements_and_the_request_excludes_target_secrets()
     {
@@ -299,7 +391,8 @@ public sealed class RunExplanationTests
         return run.Id;
     }
 
-    private static HttpResponseMessage ModelAnswer(string facts, string status = "completed", string type = "output_text") =>
+    private static HttpResponseMessage ModelAnswer(string facts, string status = "completed", string type = "output_text",
+        string experimentParameter = "none") =>
         new(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(new
@@ -313,7 +406,7 @@ public sealed class RunExplanationTests
                         {
                             type,
                             text = $$"""
-                                {"hypothesis":"Ответы замедляются под нагрузкой.","facts":[{{facts}}],"experiment":"Повторите ступень со сбором длины очереди."}
+                                {"hypothesis":"Ответы замедляются под нагрузкой.","facts":[{{facts}}],"experiment":"Повторите ступень со сбором длины очереди.","experiment_parameter":"{{experimentParameter}}"}
                                 """,
                         },
                     } },

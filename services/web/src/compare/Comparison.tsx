@@ -30,7 +30,10 @@ export function Comparison({ before, after }: { before: Run; after: Run }) {
   const [chosenStep, setChosenStep] = useState('')
   const pairs = pairSteps(before.steps, after.steps)
   const comparable = pairs.filter((pair) => pair.valid)
-  const focus = comparable.find((pair) => stepKey(pair.before) === chosenStep) ?? comparable.at(-1)
+  const experimentStep = after.experiment?.baseline_id === before.id ? after.experiment.plan.step_index : undefined
+  const focus = comparable.find((pair) => stepKey(pair.before) === chosenStep)
+    ?? comparable.find((pair) => pair.before.index === experimentStep)
+    ?? comparable.at(-1)
   const unmatched = before.steps.length + after.steps.length - 2 * pairs.length
   const differentRequest = !sameRequest(before.scenario.target, after.scenario.target)
   const differentAgents = before.agent_count != null && after.agent_count != null && before.agent_count !== after.agent_count
