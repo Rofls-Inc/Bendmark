@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
 namespace Bendmark.Coordinator;
@@ -10,6 +11,8 @@ public sealed class TelemetryOptions
 
     public string? Url { get; set; }
     public string? TargetOrigin { get; set; }
+    public string? PrometheusUrl { get; set; }
+    public string? PrometheusTargetOrigin { get; set; }
     public double IntervalSeconds { get; set; } = 1;
     public double TimeoutSeconds { get; set; } = 0.5;
 
@@ -18,7 +21,12 @@ public sealed class TelemetryOptions
         uri.Scheme is "http" or "https" && !string.IsNullOrEmpty(uri.Host)
             ? uri
             : null;
+
+    internal static bool IsHttpOrigin(string? value) =>
+        ParseHttpUrl(value) is { AbsolutePath: "/", Query: "", Fragment: "", UserInfo: "" };
 }
+
+public sealed record ProcessMetrics(double? CpuPercent, double? MemoryBytes, double? ActiveHttpRequests);
 
 public sealed record TelemetrySnapshot(
     int SchemaVersion,
@@ -31,6 +39,9 @@ public sealed record TelemetrySnapshot(
     long? CompletedTotal,
     long? RejectedTotal)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessMetrics? Process { get; init; }
+
     internal bool IsValid() =>
         SchemaVersion == 1 &&
         CapturedAt.Kind == DateTimeKind.Utc &&
@@ -78,21 +89,31 @@ public sealed class TelemetryCollector(
 
     private readonly TelemetryOptions _options = options.Value;
 
-    public bool Enabled => !string.IsNullOrWhiteSpace(_options.Url);
+    public bool Enabled => !string.IsNullOrWhiteSpace(_options.Url) ||
+        !string.IsNullOrWhiteSpace(_options.PrometheusUrl);
 
-    public Uri? SourceFor(string? targetUrl)
+    internal TelemetrySource? SourceFor(string? targetUrl)
     {
-        var source = TelemetryOptions.ParseHttpUrl(_options.Url);
         var target = TelemetryOptions.ParseHttpUrl(targetUrl);
-        if (source is null || target is null)
+        if (target is null)
             return null;
 
+        var source = TelemetryOptions.ParseHttpUrl(_options.Url);
         var origin = TelemetryOptions.ParseHttpUrl(_options.TargetOrigin) ?? source;
-        return Uri.Compare(target, origin, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped,
-            StringComparison.OrdinalIgnoreCase) == 0 ? source : null;
+        if (source is not null && MatchesOrigin(target, origin))
+            return new TelemetrySource(source, IsPrometheus: false);
+
+        var prometheus = TelemetryOptions.ParseHttpUrl(_options.PrometheusUrl);
+        return prometheus is not null && MatchesOrigin(target, TelemetryOptions.ParseHttpUrl(_options.PrometheusTargetOrigin))
+            ? new TelemetrySource(PrometheusTelemetry.QueryUrl(prometheus), IsPrometheus: true)
+            : null;
     }
 
-    public async Task CollectAsync(Guid runId, Uri? source, CancellationToken cancellationToken)
+    private static bool MatchesOrigin(Uri target, Uri? origin) =>
+        origin is not null && Uri.Compare(target, origin, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped,
+            StringComparison.OrdinalIgnoreCase) == 0;
+
+    internal async Task CollectAsync(Guid runId, TelemetrySource? source, CancellationToken cancellationToken)
     {
         if (source is null)
             return;
@@ -114,12 +135,12 @@ public sealed class TelemetryCollector(
     }
 
     private async Task<TelemetrySnapshot?> PollAsync(
-        HttpClient client, Guid runId, Uri source, CancellationToken cancellationToken)
+        HttpClient client, Guid runId, TelemetrySource source, CancellationToken cancellationToken)
     {
         try
         {
             // GetAsync буферизует тело в пределах лимита клиента. Тайм-аут охватывает и тело.
-            using var response = await client.GetAsync(source, cancellationToken);
+            using var response = await client.GetAsync(source.Url, cancellationToken);
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 logger.LogDebug("Источник телеметрии прогона {RunId} ответил {Status}", runId, response.StatusCode);
@@ -127,6 +148,9 @@ public sealed class TelemetryCollector(
             }
 
             var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+            if (source.IsPrometheus)
+                return await PrometheusTelemetry.ReadAsync(body, cancellationToken);
+
             var snapshot = await JsonSerializer.DeserializeAsync<TelemetrySnapshot>(body, Json, cancellationToken);
             return snapshot is not null && snapshot.IsValid() ? snapshot : null;
         }
@@ -139,3 +163,5 @@ public sealed class TelemetryCollector(
         }
     }
 }
+
+internal sealed record TelemetrySource(Uri Url, bool IsPrometheus);

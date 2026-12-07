@@ -55,6 +55,29 @@ export interface StepResult {
   errors: { count: number; rate_percent: number }
   // Тики, которые агент не отправил: не было свободного рабочего потока
   skipped_count: number
+  load_started_unix_us?: number
+  load_ended_unix_us?: number
+}
+
+export interface TelemetrySnapshot {
+  captured_at: string
+  started_at: string
+  workers_busy: number | null
+  workers_total: number | null
+  queue_length: number | null
+  queue_capacity: number | null
+  rejected_total: number | null
+  process?: {
+    cpu_percent: number | null
+    memory_bytes: number | null
+    active_http_requests: number | null
+  } | null
+}
+
+export interface RunTelemetry {
+  status: 'disabled' | 'unavailable' | 'partial' | 'complete'
+  failed_polls: number
+  snapshots: { snapshot: TelemetrySnapshot }[]
 }
 
 // pending — прогон завершён, анализатор ещё не ответил
@@ -126,6 +149,7 @@ export interface Run {
   // null, пока прогон не завершён, и у failed или без ступеней
   analysis: Analysis | null
   ml_diagnosis?: MlRunDiagnosis
+  telemetry?: RunTelemetry
 }
 
 // Строка списка GET /runs: без сценария и ступеней

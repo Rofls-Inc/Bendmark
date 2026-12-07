@@ -10,6 +10,48 @@ namespace Bendmark.Coordinator.Tests;
 
 public sealed class TelemetryTests
 {
+    [Fact]
+    public async Task Prometheus_metrics_are_saved_with_the_run_and_keep_missing_values()
+    {
+        await using var prometheus = await StartSourceAsync(context =>
+        {
+            Assert.Equal("3s", context.Request.Query["lookback_delta"].ToString());
+            return WriteSnapshotAsync(context, """
+                {
+                  "status": "success",
+                  "data": {"resultType": "vector", "result": [
+                    {"metric": {"bendmark_metric": "captured"}, "value": [1796658026.8, "1796658026.685"]},
+                    {"metric": {"bendmark_metric": "started"}, "value": [1796658026.8, "1796658018.887"]},
+                    {"metric": {"bendmark_metric": "cpu"}, "value": [1796658026.8, "NaN"]},
+                    {"metric": {"bendmark_metric": "memory"}, "value": [1796658026.8, "167092224"]},
+                    {"metric": {"bendmark_metric": "active_http"}, "value": [1796658026.8, "0"]}
+                  ]}
+                }
+                """);
+        }, "/api/v1/query");
+
+        await using var factory = new CoordinatorFactory();
+        factory.Settings["Telemetry:PrometheusUrl"] = prometheus.Urls.Single();
+        factory.Settings["Telemetry:PrometheusTargetOrigin"] = "http://abstock:8080";
+        factory.Settings["Telemetry:TimeoutSeconds"] = "2";
+        using var client = factory.CreateClient();
+        var id = await Api.CreateRunAsync(client);
+        Assert.Equal(id, await factory.Agent.WaitStartedAsync());
+        await Api.WaitForAsync(client, id, run => Snapshots(run).GetArrayLength() > 0);
+        Complete(factory.Agent);
+
+        var report = await Api.WaitForStatusAsync(client, id, "completed");
+        Assert.Equal("complete", TelemetryStatusOf(report));
+        var sample = Snapshots(report)[0];
+        Assert.Equal(id, sample.GetProperty("run_id").GetGuid());
+        var snapshot = sample.GetProperty("snapshot");
+        Assert.Equal(JsonValueKind.Null, snapshot.GetProperty("queue_length").ValueKind);
+        var process = snapshot.GetProperty("process");
+        Assert.Equal(JsonValueKind.Null, process.GetProperty("cpu_percent").ValueKind);
+        Assert.Equal(167092224, process.GetProperty("memory_bytes").GetDouble());
+        Assert.Equal(0, process.GetProperty("active_http_requests").GetDouble());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("http://emulator:8080")]
@@ -204,12 +246,12 @@ public sealed class TelemetryTests
         Assert.Equal(0, Telemetry(done).GetProperty("failed_polls").GetInt32());
     }
 
-    private static async Task<WebApplication> StartSourceAsync(RequestDelegate respond)
+    private static async Task<WebApplication> StartSourceAsync(RequestDelegate respond, string path = "/telemetry")
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var app = builder.Build();
-        app.MapGet("/telemetry", respond);
+        app.MapGet(path, respond);
         await app.StartAsync();
         return app;
     }

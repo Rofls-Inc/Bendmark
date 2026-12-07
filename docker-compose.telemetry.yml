@@ -1,0 +1,34 @@
+services:
+  abstock:
+    build:
+      context: .
+      dockerfile: services/abstock-telemetry/Dockerfile
+      additional_contexts:
+        abstock-source: https://github.com/yarosvla/ABStock.git#d0e030efeebd88481b841b50f486292557388eee
+    environment:
+      OTEL_SERVICE_NAME: abstock
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_TRACES_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+      OTEL_METRIC_EXPORT_INTERVAL: "1000"
+      OTEL_DOTNET_AUTO_METRICS_INSTRUMENTATION_ENABLED: "false"
+      OTEL_DOTNET_AUTO_METRICS_ASPNETCORE_INSTRUMENTATION_ENABLED: "true"
+      OTEL_DOTNET_AUTO_METRICS_PROCESS_INSTRUMENTATION_ENABLED: "true"
+    depends_on:
+      prometheus:
+        condition: service_started
+
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=2h
+    networks: [bendmark]
+
+  coordinator:
+    environment:
+      Telemetry__PrometheusUrl: http://prometheus:9090
+      Telemetry__PrometheusTargetOrigin: http://abstock:8080

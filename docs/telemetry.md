@@ -15,7 +15,32 @@
 Примеры лежат в [`testdata/telemetry/`](../testdata/telemetry/). Их можно читать
 в тестах любого сервиса, не дожидаясь остальных.
 
-## Запрос и ответ
+## Метрики ABStock через Prometheus
+
+Конфигурация `docker-compose.telemetry.yml` подключает автоматическую
+инструментацию OpenTelemetry к контейнеру ABStock. ABStock раз в секунду
+отправляет метрики по OTLP в Prometheus внутри сети Compose.
+
+Координатор читает Prometheus для цели `http://abstock:8080` по
+`Telemetry:PrometheusUrl` и `Telemetry:PrometheusTargetOrigin`. Снимки
+сохраняются в SQLite и доступны в `telemetry.snapshots` отчёта. В
+`snapshot.process` есть три поля.
+
+| Поле | Что измеряет |
+| --- | --- |
+| `cpu_percent` | Загрузка CPU процесса за окно 5 с. 100% соответствует одному полностью занятому ядру |
+| `memory_bytes` | Физическая память в рабочем наборе процесса, в байтах |
+| `active_http_requests` | Количество HTTP-запросов, которые обрабатывались в момент замера |
+
+Недоступная метрика имеет значение `null`. При недоступности Prometheus
+координатор отмечает пропуск и продолжает нагрузочный тест. Временная шкала
+отчёта использует время снимков и фактические границы подачи нагрузки,
+которые передают агенты.
+
+[Инструментация .NET](https://opentelemetry.io/docs/zero-code/dotnet/)
+· [Приём OTLP в Prometheus](https://prometheus.io/docs/guides/opentelemetry/).
+
+## Запрос и ответ эмулятора
 
 ```http
 GET /telemetry HTTP/1.1

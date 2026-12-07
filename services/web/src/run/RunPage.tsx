@@ -11,6 +11,7 @@ import { StopButton } from '../components/StopButton'
 import { isDemoRun } from '../demo/demoRun'
 import { ExplanationPanel } from './ExplanationPanel'
 import { MlDiagnosisPanel } from './MlDiagnosisPanel'
+import { TelemetryPanel } from './TelemetryPanel'
 import { useRun } from './useRun'
 import {
   currentStep,
@@ -275,6 +276,7 @@ function Report({ run, offline }: PageProps) {
           </div>
         </div>
       )}
+      <TelemetryPanel run={run} />
     </div>
   )
 }

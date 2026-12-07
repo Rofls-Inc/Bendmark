@@ -50,8 +50,11 @@ builder.Services.AddOptions<TelemetryOptions>()
         TelemetryOptions.ParseHttpUrl(o.Url) is not null,
         "Telemetry:Url должен быть абсолютным HTTP(S) URL источника снимков")
     .Validate(o => string.IsNullOrWhiteSpace(o.TargetOrigin) ||
-        TelemetryOptions.ParseHttpUrl(o.TargetOrigin) is { AbsolutePath: "/", Query: "", Fragment: "", UserInfo: "" },
+        TelemetryOptions.IsHttpOrigin(o.TargetOrigin),
         "Telemetry:TargetOrigin задаёт схему, хост и порт цели, например http://emulator:8080")
+    .Validate(o => string.IsNullOrWhiteSpace(o.PrometheusUrl) ||
+        TelemetryOptions.IsHttpOrigin(o.PrometheusUrl) && TelemetryOptions.IsHttpOrigin(o.PrometheusTargetOrigin),
+        "Prometheus: задайте HTTP(S)-адрес сервера и origin цели в Telemetry:PrometheusUrl и Telemetry:PrometheusTargetOrigin")
     .Validate(o => o.IntervalSeconds is >= 0.01 and <= 3600,
         "Telemetry:IntervalSeconds должен быть числом от 0.01 до 3600")
     .Validate(o => o.TimeoutSeconds is >= 0.01 and <= 60,
