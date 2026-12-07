@@ -79,7 +79,8 @@ public sealed class RunStore
                 scenario TEXT NOT NULL,
                 analysis TEXT,
                 agent_count INTEGER NOT NULL DEFAULT 1,
-                telemetry_enabled INTEGER NOT NULL DEFAULT 0
+                telemetry_enabled INTEGER NOT NULL DEFAULT 0,
+                emulator_configuration TEXT
             );
             CREATE TABLE IF NOT EXISTS steps (
                 run_id TEXT NOT NULL REFERENCES runs (id),
@@ -103,23 +104,28 @@ public sealed class RunStore
         RecoverAfterRestart(connection);
     }
 
-    public Run Create(Scenario scenario, int agentCount = 1)
+    public Run Create(Scenario scenario, int agentCount = 1, EmulatorRunConfiguration? emulatorConfiguration = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(agentCount, 1);
-        var run = new Run { Id = Guid.NewGuid(), Scenario = scenario, AgentCount = agentCount };
+        var run = new Run
+        {
+            Id = Guid.NewGuid(), Scenario = scenario, AgentCount = agentCount,
+            EmulatorConfiguration = emulatorConfiguration,
+        };
         lock (_gate)
         {
             using var connection = Open();
             Execute(connection, """
-                INSERT INTO runs (id, status, created_at, scenario_name, scenario, agent_count)
-                VALUES ($id, $status, $created_at, $scenario_name, $scenario, $agent_count)
+                INSERT INTO runs (id, status, created_at, scenario_name, scenario, agent_count, emulator_configuration)
+                VALUES ($id, $status, $created_at, $scenario_name, $scenario, $agent_count, $emulator_configuration)
                 """,
                 ("$id", run.Id.ToString()),
                 ("$status", Name(run.Status)),
                 ("$created_at", Time(run.CreatedAt)),
                 ("$scenario_name", scenario.Name),
                 ("$scenario", JsonSerializer.Serialize(scenario, Json)),
-                ("$agent_count", agentCount));
+                ("$agent_count", agentCount),
+                ("$emulator_configuration", Serialize(emulatorConfiguration)));
         }
         return run;
     }
@@ -402,6 +408,8 @@ public sealed class RunStore
             Execute(connection, "ALTER TABLE runs ADD COLUMN agent_count INTEGER NOT NULL DEFAULT 1");
         if (Scalar<long>(connection, "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'telemetry_enabled'") == 0)
             Execute(connection, "ALTER TABLE runs ADD COLUMN telemetry_enabled INTEGER NOT NULL DEFAULT 0");
+        if (Scalar<long>(connection, "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'emulator_configuration'") == 0)
+            Execute(connection, "ALTER TABLE runs ADD COLUMN emulator_configuration TEXT");
     }
 
     // Прогоны прошлого запуска, которые уже никто не доведёт до конца:
@@ -459,7 +467,8 @@ public sealed class RunStore
         Run run;
         bool telemetryEnabled;
         using (var command = Command(connection, """
-            SELECT status, created_at, started_at, finished_at, error, scenario, analysis, agent_count, telemetry_enabled
+            SELECT status, created_at, started_at, finished_at, error, scenario, analysis, agent_count, telemetry_enabled,
+                   emulator_configuration
             FROM runs WHERE id = $id
             """, ("$id", id.ToString())))
         using (var reader = command.ExecuteReader())
@@ -478,6 +487,7 @@ public sealed class RunStore
                 Scenario = Deserialize<Scenario>(reader, 5)!,
                 Analysis = Deserialize<Analysis>(reader, 6),
                 AgentCount = reader.GetInt32(7),
+                EmulatorConfiguration = Deserialize<EmulatorRunConfiguration>(reader, 9),
             };
             telemetryEnabled = reader.GetBoolean(8);
         }

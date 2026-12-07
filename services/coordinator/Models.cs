@@ -45,6 +45,8 @@ public sealed record Run
     // Сколько агентов подают нагрузку (#78); у прогонов до #78 - 1
     public int AgentCount { get; init; } = 1;
     public required Scenario Scenario { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EmulatorRunConfiguration? EmulatorConfiguration { get; init; }
     public IReadOnlyList<StepResultDto> Steps { get; init; } = [];
     // Поиск предела (#34): null, пока прогон не завершён, и у failed или без ступеней
     public Analysis? Analysis { get; init; }

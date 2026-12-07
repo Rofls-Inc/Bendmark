@@ -117,6 +117,8 @@ export interface Run {
   id: string
   scenario: Scenario
   status: RunStatus
+  agent_count?: number
+  emulator_configuration?: Omit<EmulatorConfiguration, 'target_url'>
   created_at: string
   started_at: string | null
   finished_at: string | null

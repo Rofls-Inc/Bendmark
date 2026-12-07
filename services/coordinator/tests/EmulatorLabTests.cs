@@ -16,7 +16,7 @@ public sealed class EmulatorLabTests
         emulator.WebHost.UseUrls("http://127.0.0.1:0");
         await using var control = emulator.Build();
         var mode = "healthy";
-        control.MapGet("/config", () => Results.Ok(new { settings = new { mode }, capacity_rps = 12 }));
+        control.MapGet("/config", () => Results.Ok(new { settings = new { mode, workers = 3 }, capacity_rps = 12 }));
         control.MapPut("/config", (LabSettings settings) =>
         {
             mode = settings.Mode;
@@ -67,6 +67,11 @@ public sealed class EmulatorLabTests
         using var after = await client.PutAsJsonAsync("/emulator/config", new LabSettings("slow"));
         Assert.Equal(HttpStatusCode.OK, after.StatusCode);
         Assert.Equal("slow", (await Api.ReadJsonAsync(after)).GetProperty("settings").GetProperty("mode").GetString());
+
+        var stored = (await Api.GetRunAsync(client, run)).GetProperty("emulator_configuration");
+        Assert.Equal("reject", stored.GetProperty("settings").GetProperty("mode").GetString());
+        Assert.Equal(3, stored.GetProperty("settings").GetProperty("workers").GetInt32());
+        Assert.False((await Api.GetRunAsync(client, abstock)).TryGetProperty("emulator_configuration", out _));
     }
 
     private sealed record LabResponse(

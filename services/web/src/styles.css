@@ -563,6 +563,50 @@ main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.compare-run-name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.compare-stat {
+  min-width: 0;
+}
+
+.compare-value {
+  font-family: var(--font-num);
+  font-size: var(--fs-dense);
+  overflow-wrap: anywhere;
+}
+
+.compare-value small {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.compare-delta[data-change="better"] {
+  color: var(--ok);
+}
+
+.compare-delta[data-change="worse"] {
+  color: var(--bad);
+}
+
+.compare-plot {
+  min-width: 0;
+  padding: var(--s-2);
+}
+
+.compare-plot h3 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-dense);
+}
+
+.steps .compare-selected td {
+  background: var(--bg);
+}
+
 .column {
   display: flex;
   flex-direction: column;
