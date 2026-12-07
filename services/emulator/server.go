@@ -9,10 +9,11 @@ import (
 )
 
 type emulator struct {
-	mu        sync.Mutex
-	active    int
-	workload  workload
-	telemetry telemetryCounters
+	processingMu sync.Mutex
+	mu           sync.Mutex
+	active       int
+	workload     workload
+	telemetry    telemetryCounters
 }
 
 type workload struct {
@@ -64,11 +65,11 @@ func newHandler(cfg config) http.Handler {
 			e.active--
 			e.mu.Unlock()
 		}()
-		current.serve(w, r, &e.telemetry)
+		current.serve(w, r, &e.telemetry, &e.processingMu)
 	})
 }
 
-func (work workload) serve(w http.ResponseWriter, r *http.Request, telemetry *telemetryCounters) {
+func (work workload) serve(w http.ResponseWriter, r *http.Request, telemetry *telemetryCounters, processingMu *sync.Mutex) {
 	ctx := r.Context()
 	if ctx.Err() != nil {
 		return
@@ -90,6 +91,9 @@ func (work workload) serve(w http.ResponseWriter, r *http.Request, telemetry *te
 		}
 		defer work.pool.release()
 	}
+
+	processingMu.Lock()
+	defer processingMu.Unlock()
 
 	if ctx.Err() != nil || !waitForProcessing(ctx, work.cfg.serviceTime+work.sampleNoise()) {
 		return
