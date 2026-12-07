@@ -121,7 +121,44 @@ def check_emulator_report(analysis, steps, emulator_mode, expected_limit_rps):
         )
 
 
-def check_run(base_url, scenario, deadline, *, emulator_mode=None, expected_limit_rps=None):
+def check_run_telemetry(run, run_id):
+    telemetry = run.get("telemetry") or {}
+    samples = telemetry.get("snapshots")
+    require(
+        isinstance(samples, list) and len(samples) >= 2,
+        f"Run {run_id}: expected at least two saved telemetry snapshots: {telemetry}",
+    )
+    require(
+        telemetry.get("status") in {"complete", "partial"},
+        f"Run {run_id}: unexpected telemetry status={telemetry.get('status')} with saved snapshots",
+    )
+
+    busy_workers = []
+    rejected_totals = []
+    for sample in samples:
+        require(sample.get("run_id") == run_id, f"Run {run_id}: telemetry snapshot belongs to another run: {sample}")
+        snapshot = sample.get("snapshot") or {}
+        busy = snapshot.get("workers_busy")
+        rejected = snapshot.get("rejected_total")
+        require(type(busy) is int and busy >= 0, f"Run {run_id}: invalid workers_busy: {sample}")
+        require(type(rejected) is int and rejected >= 0, f"Run {run_id}: invalid rejected_total: {sample}")
+        busy_workers.append(busy)
+        rejected_totals.append(rejected)
+
+    min_busy, max_busy = min(busy_workers), max(busy_workers)
+    require(min_busy < max_busy, f"Run {run_id}: workers_busy did not change: {busy_workers}")
+    require(
+        rejected_totals[-1] > rejected_totals[0],
+        f"Run {run_id}: rejected_total did not increase: {rejected_totals}",
+    )
+    print(
+        f"  telemetry: {len(samples)} snapshots for run={run_id}, workers_busy={min_busy}..{max_busy}, "
+        f"rejected_total={rejected_totals[0]} -> {rejected_totals[-1]}",
+        flush=True,
+    )
+
+
+def check_run(base_url, scenario, deadline, *, emulator_mode=None, expected_limit_rps=None, check_telemetry=False):
     print(f"Checking {base_url}", flush=True)
     created = request_json(base_url, "POST", "/runs", deadline, payload=scenario, expected_status=201)
     run_id = created.get("id")
@@ -147,6 +184,8 @@ def check_run(base_url, scenario, deadline, *, emulator_mode=None, expected_limi
     require(analysis.get("analyzed_steps") == len(planned), f"Analysis did not cover all steps: {json.dumps(run)}")
     if emulator_mode:
         check_emulator_report(analysis, steps, emulator_mode, expected_limit_rps)
+    if check_telemetry:
+        check_run_telemetry(run, run_id)
 
     result = request_json(base_url, "GET", f"/runs/{run_id}/result", deadline)
     require(result.get("status") == "completed", f"Unexpected exported status: {result}")
@@ -165,6 +204,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=45, help="Общий срок всех проверок, в секундах (по умолчанию 45)")
     parser.add_argument("--emulator-mode", choices=("healthy", "reject", "saturation"))
     parser.add_argument("--expected-limit-rps", type=float, help="Расчётный предел для режимов reject и saturation")
+    parser.add_argument("--check-telemetry", action="store_true", help="Проверить снимки после прогона в режиме reject")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
@@ -173,6 +213,8 @@ def main():
             parser.error(f"{args.emulator_mode} requires a positive finite --expected-limit-rps")
     elif args.expected_limit_rps is not None:
         parser.error("--expected-limit-rps requires --emulator-mode reject or saturation")
+    if args.check_telemetry and args.emulator_mode != "reject":
+        parser.error("--check-telemetry requires --emulator-mode reject")
 
     started = time.monotonic()
     try:
@@ -181,6 +223,7 @@ def main():
             check_run(
                 base_url, scenario, started + args.timeout,
                 emulator_mode=args.emulator_mode, expected_limit_rps=args.expected_limit_rps,
+                check_telemetry=args.check_telemetry,
             )
     except (SmokeError, OSError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
