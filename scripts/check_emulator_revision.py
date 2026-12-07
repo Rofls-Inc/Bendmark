@@ -117,21 +117,25 @@ def assess_run(run):
     return status, f"p99 на 30 запр/с: {p99:g} мс"
 
 
-def measure(api, commit, output, result):
+def measure(api, commit, output, result, on_attempt=None):
     for number in range(1, MAX_ATTEMPTS + 1):
         run = collect_run(api)
         report = output / f"run-{number}.json"
         save_json(report, {"commit": commit, "run": run})
         result["reports"].append(report.name)
         status, reason = assess_run(run)
+        step = next((step for step in run["steps"] if step["target_rps"] == SCENARIO["steps"][-1]["target_rps"]), None)
+        p99 = step["latency_ms"]["p99"] if step is not None else None
+        if on_attempt is not None:
+            on_attempt(report.name, status, reason, p99)
         print(f"Прогон {number}. {reason}. Отчёт: {report}", flush=True)
         if status != "insufficient_data":
-            result["p99_ms"] = run["steps"][-1]["latency_ms"]["p99"]
+            result["p99_ms"] = p99
             break
     result.update(status=status, reason=reason)
 
 
-def check_revision(repo, commit, output, result):
+def check_revision(repo, commit, output, result, on_attempt=None):
     docker = subprocess.run(
         ["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True,
     )
@@ -164,7 +168,7 @@ def check_revision(repo, commit, output, result):
                 [*compose, "port", "coordinator", "5080"], cwd=ROOT, env=env, text=True,
             ).strip()
             require(address.startswith("127.0.0.1:"), f"Не найден локальный порт координатора: {address}")
-            measure(f"http://{address}", commit, output, result)
+            measure(f"http://{address}", commit, output, result, on_attempt)
         finally:
             cleanup = subprocess.run(
                 [*compose, "down", "--volumes", "--rmi", "local"], cwd=ROOT, env=env,
@@ -173,7 +177,7 @@ def check_revision(repo, commit, output, result):
                 print(f"Не удалось удалить временный стенд {project}", file=sys.stderr)
 
 
-def verify_revision(repo, commit, output):
+def verify_revision(repo, commit, output, on_attempt=None):
     result = {
         "commit": commit,
         "status": "insufficient_data",
@@ -183,7 +187,7 @@ def verify_revision(repo, commit, output):
         "reports": [],
     }
     try:
-        check_revision(repo, commit, output, result)
+        check_revision(repo, commit, output, result, on_attempt)
     except (OSError, SmokeError, subprocess.CalledProcessError, KeyError, TypeError, ValueError) as error:
         result["reason"] = str(error)
 

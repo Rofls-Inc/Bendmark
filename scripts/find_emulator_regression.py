@@ -35,7 +35,18 @@ def check_commit(repo, revision, phase, output, progress):
 
     check_dir = output / f"check-{len(progress['checks']) + 1:02d}-{revision[:12]}"
     check_dir.mkdir()
-    result = verify_revision(repo, revision, check_dir)
+    def record_attempt(report, status, reason, p99):
+        progress["attempts"].append({
+            "commit": revision,
+            "phase": phase,
+            "status": status,
+            "reason": reason,
+            "p99_ms": p99,
+            "report": f"{check_dir.name}/{report}",
+        })
+        write_progress(output, progress)
+
+    result = verify_revision(repo, revision, check_dir, record_attempt)
     record = {
         "commit": revision,
         "phase": phase,
@@ -112,6 +123,34 @@ def search(repo, commits, output, progress):
     return None
 
 
+def initial_progress(commits):
+    return {
+        "status": "running",
+        "commits": commits,
+        "remaining_range": {"fast": commits[0], "slow": commits[-1]},
+        "checking_commit": None,
+        "target_rps": SCENARIO["steps"][-1]["target_rps"],
+        "threshold_ms": THRESHOLD_MS,
+        "margin_ms": MARGIN_MS,
+        "checks": [],
+        "attempts": [],
+    }
+
+
+def run_search(repo, commits, output):
+    progress = initial_progress(commits)
+    try:
+        reason = search(repo, commits, output, progress)
+    except (OSError, subprocess.CalledProcessError) as error:
+        reason = str(error)
+    except KeyboardInterrupt:
+        reason = "Поиск прерван пользователем"
+    if reason:
+        progress.update(status="insufficient_data", reason=reason, checking_commit=None)
+    write_progress(output, progress)
+    return progress
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fast", help="Коммит до замедления")
@@ -129,26 +168,9 @@ def main():
         print(f"Не удалось начать поиск. {error}", file=sys.stderr)
         return 2
 
-    progress = {
-        "status": "running",
-        "commits": commits,
-        "remaining_range": {"fast": fast, "slow": slow},
-        "checking_commit": None,
-        "target_rps": SCENARIO["steps"][-1]["target_rps"],
-        "threshold_ms": THRESHOLD_MS,
-        "margin_ms": MARGIN_MS,
-        "checks": [],
-    }
     print(f"Ход поиска: {output / 'progress.json'}", flush=True)
-    try:
-        reason = search(args.repo, commits, output, progress)
-    except (OSError, subprocess.CalledProcessError) as error:
-        reason = str(error)
-    except KeyboardInterrupt:
-        reason = "Поиск прерван пользователем"
-    if reason:
-        progress.update(status="insufficient_data", reason=reason, checking_commit=None)
-    write_progress(output, progress)
+    progress = run_search(args.repo, commits, output)
+    reason = progress.get("reason")
     if reason:
         remaining = progress["remaining_range"]
         print(f"{reason} Остался диапазон {remaining['fast'][:12]}..{remaining['slow'][:12]}.")

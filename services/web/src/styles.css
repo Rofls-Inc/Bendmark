@@ -1499,3 +1499,72 @@ button:disabled:hover {
     font-size: 16px;
   }
 }
+
+.regression-start {
+  align-self: end;
+}
+
+.regression-commits {
+  display: flex;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 2px 2px var(--s-2);
+  list-style: none;
+  overflow-x: auto;
+}
+
+.regression-commit {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  flex: 0 0 120px;
+  padding: var(--s-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.regression-commit[data-range='true'] {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.regression-commit[data-found='true'] {
+  border-color: var(--bad-line);
+  background: var(--bad-soft);
+}
+
+.regression-commit[aria-current='step'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.regression-commit[data-status='normal'] strong { color: var(--ok); }
+.regression-commit[data-status='slowdown'] strong { color: var(--bad); }
+
+.regression-commit small {
+  color: var(--text-3);
+}
+
+.regression-progress h3 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.regression-comparison {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.regression-diff {
+  margin: 0;
+  padding: var(--s-3);
+  max-height: 28rem;
+  overflow: auto;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  font: var(--fs-caption) / 1.5 var(--font-code);
+}

@@ -20,6 +20,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('применяет режим через API и начинает прогон с адресом эмулятора', async () => {
   const calls = mockFetch((call) => {
+    if (call.url === '/api/regression/config')
+      return json(503, { detail: 'API поиска недоступен' })
     if (call.method === 'GET')
       return json(200, initial)
     if (call.method === 'PUT')
@@ -43,12 +45,13 @@ it('применяет режим через API и начинает прого�
   await user.click(screen.getByRole('button', { name: 'Применить настройки' }))
   expect(await screen.findByText('Настройки применены')).toBeTruthy()
   expect(screen.getByText('6 · 9 · 12 · 15 · 18')).toBeTruthy()
-  expect(calls[1]).toMatchObject({ method: 'PUT', url: '/api/emulator/config' })
-  expect(calls[1].body).toMatchObject({ mode: 'saturation', service_time: '250ms' })
+  const update = calls.find((call) => call.method === 'PUT')
+  expect(update).toMatchObject({ url: '/api/emulator/config', body: { mode: 'saturation', service_time: '250ms' } })
   await user.click(launch)
   expect(await screen.findByText('/runs/lab-run')).toBeTruthy()
-  expect(calls[2]).toMatchObject({ method: 'POST', url: '/api/runs' })
-  expect(calls[2].body).toMatchObject({
+  const run = calls.find((call) => call.method === 'POST')
+  expect(run?.url).toBe('/api/runs')
+  expect(run?.body).toMatchObject({
     target: { url: initial.target_url, method: 'GET' },
     steps: [6, 9, 12, 15, 18].map((target_rps) => ({ target_rps, duration_seconds: 10 })),
   })
