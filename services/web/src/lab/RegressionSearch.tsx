@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Field } from '../components/Field'
 import { formatNumber } from '../run/view'
 
@@ -156,17 +156,6 @@ export function RegressionSearch() {
 }
 
 function SearchProgress({ id, search }: { id: string; search: Search }) {
-  const timeline = useRef<HTMLOListElement>(null)
-  const focusCommit = search.checking_commit ?? search.result?.first_slow_commit
-  useEffect(() => {
-    const list = timeline.current
-    const item = list?.querySelector<HTMLElement>('[aria-current="step"], [data-found="true"]')
-    if (list && item) {
-      const offset = item.getBoundingClientRect().left - list.getBoundingClientRect().left
-      list.scrollLeft += offset - (list.clientWidth - item.offsetWidth) / 2
-    }
-  }, [focusCommit])
-
   const { fast, slow } = search.remaining_range
   const lo = search.commits.indexOf(fast)
   const hi = search.commits.indexOf(slow)
@@ -184,7 +173,7 @@ function SearchProgress({ id, search }: { id: string; search: Search }) {
         <p className="hint">Ступень {formatNumber(search.target_rps)} запр/с · порог p99 {formatNumber(search.threshold_ms)} мс</p>
         {search.status !== 'found' && <p className="hint">Оставшийся диапазон <code>{short(fast)}…{short(slow)}</code></p>}
       </div>
-      <ol ref={timeline} className="regression-commits" aria-label="Коммиты по порядку" tabIndex={0}>
+      <ol className="regression-commits" role="list" aria-label="Коммиты по порядку">
         {search.commits.map((commit, index) => {
           const check = measurements.get(commit)
           const active = commit === search.checking_commit
@@ -192,9 +181,14 @@ function SearchProgress({ id, search }: { id: string; search: Search }) {
           const found = commit === search.result?.first_slow_commit
           return <li key={commit} className="regression-commit" data-range={inRange} data-found={found}
             data-status={check?.status} aria-current={active ? 'step' : undefined}>
-            <code title={commit}>{short(commit)}</code>
-            <strong>{check ? latency(check.p99_ms) : '—'}</strong>
-            <small>{active ? 'Проверяем' : found ? 'Первый медленный' : check ? labels[check.status] : 'Без замера'}</small>
+            <div className="regression-commit-heading">
+              <code title={commit}>{short(commit)}</code>
+              <span className="regression-commit-dot" aria-hidden="true" />
+            </div>
+            <strong>{check ? latency(check.p99_ms) : <span aria-label="Без замера">—</span>}</strong>
+            {(active || found || check) && <small>
+              {active ? 'Проверяем' : found ? 'Регрессия' : check && labels[check.status]}
+            </small>}
           </li>
         })}
       </ol>
