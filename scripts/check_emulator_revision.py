@@ -126,12 +126,16 @@ def measure(api, commit, output, result):
         status, reason = assess_run(run)
         print(f"Прогон {number}. {reason}. Отчёт: {report}", flush=True)
         if status != "insufficient_data":
+            result["p99_ms"] = run["steps"][-1]["latency_ms"]["p99"]
             break
     result.update(status=status, reason=reason)
 
 
 def check_revision(repo, commit, output, result):
-    subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], check=True, stdout=subprocess.DEVNULL)
+    docker = subprocess.run(
+        ["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True,
+    )
+    require(docker.returncode == 0, f"Docker недоступен. {docker.stderr.strip()}")
     with tempfile.TemporaryDirectory(prefix="bendmark-emulator-source-") as name:
         directory = Path(name)
         source = export_emulator(repo, commit, directory)
@@ -169,6 +173,24 @@ def check_revision(repo, commit, output, result):
                 print(f"Не удалось удалить временный стенд {project}", file=sys.stderr)
 
 
+def verify_revision(repo, commit, output):
+    result = {
+        "commit": commit,
+        "status": "insufficient_data",
+        "target_rps": SCENARIO["steps"][-1]["target_rps"],
+        "threshold_ms": THRESHOLD_MS,
+        "margin_ms": MARGIN_MS,
+        "reports": [],
+    }
+    try:
+        check_revision(repo, commit, output, result)
+    except (OSError, SmokeError, subprocess.CalledProcessError, KeyError, TypeError, ValueError) as error:
+        result["reason"] = str(error)
+
+    save_json(output / "result.json", result)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision", help="Полный или сокращённый хеш коммита")
@@ -184,21 +206,8 @@ def main():
         print(f"Недостаточно данных. {error}", file=sys.stderr)
         return 2
 
-    result = {
-        "commit": commit,
-        "status": "insufficient_data",
-        "target_rps": SCENARIO["steps"][-1]["target_rps"],
-        "threshold_ms": THRESHOLD_MS,
-        "margin_ms": MARGIN_MS,
-        "reports": [],
-    }
-    try:
-        check_revision(args.repo, commit, output, result)
-    except (OSError, SmokeError, subprocess.CalledProcessError, KeyError, TypeError, ValueError) as error:
-        result["reason"] = str(error)
-
+    result = verify_revision(args.repo, commit, output)
     summary = output / "result.json"
-    save_json(summary, result)
     print(f"Результат — {LABELS[result['status']]}. {result['reason']}. Сводка: {summary}")
     return {"normal": 0, "slowdown": 1, "insufficient_data": 2}[result["status"]]
 
