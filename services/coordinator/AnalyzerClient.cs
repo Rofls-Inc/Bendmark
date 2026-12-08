@@ -112,7 +112,8 @@ public sealed class GrpcAnalyzer : IAnalyzer
     private static void AddTelemetry(
         Proto.FindLimitRequest request, IReadOnlyList<StepResultDto> steps, IReadOnlyList<TelemetrySample> snapshots)
     {
-        var samples = snapshots.Select(sample => ToProto(sample.Snapshot)).ToArray();
+        var samples = snapshots.Where(sample => sample.Snapshot.Process is null)
+            .Select(sample => ToProto(sample.Snapshot)).ToArray();
         foreach (var step in steps)
         {
             if (step.LoadStartedUnixUs is not { } start || step.LoadEndedUnixUs is not { } end)

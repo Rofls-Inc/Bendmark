@@ -55,6 +55,36 @@ const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
 describe('RunPage', () => {
+  it('показывает графики метрик прогона и отличает ноль от отсутствия метрики', async () => {
+    const startedAt = '2026-12-07T12:00:00Z'
+    mockFetch(() => json(200, run('completed', 1, {
+      started_at: startedAt,
+      telemetry: {
+        status: 'partial',
+        failed_polls: 1,
+        snapshots: [{
+          snapshot: {
+            captured_at: '2026-12-07T12:00:01Z',
+            started_at: '2026-12-07T11:00:00Z',
+            workers_busy: null,
+            workers_total: null,
+            queue_length: null,
+            queue_capacity: null,
+            rejected_total: null,
+            process: { cpu_percent: 0, memory_bytes: 12 * 1024 * 1024, active_http_requests: null },
+          },
+        }],
+      },
+    })))
+    renderPage()
+
+    const telemetry = within(await screen.findByRole('region', { name: 'Телеметрия цели' }))
+    expect(telemetry.getByRole('heading', { name: 'CPU процесса, %' })).toBeTruthy()
+    expect(telemetry.getByRole('heading', { name: 'Память процесса, МиБ' })).toBeTruthy()
+    expect(telemetry.queryByRole('heading', { name: 'Активные HTTP-запросы' })).toBeNull()
+    expect(telemetry.getByText('Телеметрия неполная · пропущено опросов: 1.')).toBeTruthy()
+  })
+
   it('опрашивает прогон, пока он не завершится', async () => {
     const answers = [run('running', 1), run('completed', 7)]
     const calls = mockFetch((call) => call.url.startsWith('/api/runs?')

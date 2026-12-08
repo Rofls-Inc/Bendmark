@@ -339,6 +339,20 @@ docker compose up --build
 | Агент (gRPC), первый из трёх | `localhost:50051` |
 | Анализатор (gRPC) | `localhost:50052` |
 
+### Прогоны с телеметрией ABStock
+
+Поднимите стенд с дополнительной конфигурацией OpenTelemetry и Prometheus.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.telemetry.yml --profile emulator up -d --build
+```
+
+Запустите прогон на `http://abstock:8080/` через http://localhost:5173.
+В отчёте откройте **«Телеметрия цели»**. CPU, память и число активных
+HTTP-запросов привязаны к той же шкале времени, что p99 и отметки ступеней.
+В прогонах эмулятора здесь видны занятость пула, очередь и прирост отказов.
+[Как собираются снимки](docs/telemetry.md#метрики-abstock-через-prometheus).
+
 ### Прогон через интерфейс
 
 1. Откройте http://localhost:5173. Форма уже заполнена сценарием по ABStock:
