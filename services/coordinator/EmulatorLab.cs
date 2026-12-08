@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace Bendmark.Coordinator;
 
+public sealed record EmulatorRunConfiguration(JsonElement Settings, double CapacityRps);
+
 internal sealed class EmulatorLab(IHttpClientFactory clients, IConfiguration configuration) : IDisposable
 {
     public const string ClientName = "EmulatorLab";
@@ -19,7 +21,15 @@ internal sealed class EmulatorLab(IHttpClientFactory clients, IConfiguration con
             await _gate.WaitAsync(cancellationToken);
         try
         {
-            var run = store.Create(scenario, agentCount);
+            EmulatorRunConfiguration? configuration = null;
+            if (managed)
+            {
+                var (status, data) = await RequestAsync(HttpMethod.Get, null, cancellationToken);
+                if (status == HttpStatusCode.OK)
+                    configuration = ParseConfiguration(data);
+            }
+
+            var run = store.Create(scenario, agentCount, configuration);
             queue.Enqueue(run.Id);
             return run;
         }
@@ -60,8 +70,38 @@ internal sealed class EmulatorLab(IHttpClientFactory clients, IConfiguration con
 
     private async Task<IResult> SendAsync(HttpMethod method, Stream? body, CancellationToken cancellationToken)
     {
-        if (_origin is null)
+        var (status, data) = await RequestAsync(method, body, cancellationToken);
+        if (status is null || data is null)
             return Unavailable();
+        if (status != HttpStatusCode.OK)
+            return Results.Json(data.Value, statusCode: (int)status.Value);
+        if (ParseConfiguration(data) is not { } config)
+            return Unavailable();
+
+        return Results.Ok(new
+        {
+            target_url = new Uri(_origin!, "/work").AbsoluteUri,
+            settings = config.Settings,
+            capacity_rps = config.CapacityRps,
+        });
+    }
+
+    private static EmulatorRunConfiguration? ParseConfiguration(JsonElement? data)
+    {
+        if (data is not { ValueKind: JsonValueKind.Object } root ||
+            !root.TryGetProperty("settings", out var settings) || settings.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("capacity_rps", out var capacity) || capacity.ValueKind != JsonValueKind.Number ||
+            !capacity.TryGetDouble(out var rps) || !double.IsFinite(rps) || rps < 0)
+            return null;
+
+        return new EmulatorRunConfiguration(settings, rps);
+    }
+
+    private async Task<(HttpStatusCode? Status, JsonElement? Data)> RequestAsync(
+        HttpMethod method, Stream? body, CancellationToken cancellationToken)
+    {
+        if (_origin is null)
+            return (null, null);
         using var client = clients.CreateClient(ClientName);
         using var request = new HttpRequestMessage(method, new Uri(_origin, "/config"));
         if (body is not null)
@@ -74,28 +114,17 @@ internal sealed class EmulatorLab(IHttpClientFactory clients, IConfiguration con
         {
             using var response = await client.SendAsync(request, cancellationToken);
             if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.BadRequest or HttpStatusCode.Conflict))
-                return Unavailable();
+                return (null, null);
             using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-            var data = payload.RootElement;
-            if (response.StatusCode != HttpStatusCode.OK)
-                return Results.Json(data.Clone(), statusCode: (int)response.StatusCode);
-            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("settings", out var settings) ||
-                !data.TryGetProperty("capacity_rps", out var capacity) || capacity.ValueKind != JsonValueKind.Number)
-                return Unavailable();
-            return Results.Ok(new
-            {
-                target_url = new Uri(_origin, "/work").AbsoluteUri,
-                settings = settings.Clone(),
-                capacity_rps = capacity.GetDouble(),
-            });
+            return (response.StatusCode, payload.RootElement.Clone());
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Unavailable();
+            return (null, null);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException)
         {
-            return Unavailable();
+            return (null, null);
         }
     }
 

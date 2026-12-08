@@ -12,6 +12,7 @@ import { ScenarioPage } from './scenario/ScenarioPage'
 
 // Графики тяжёлые, грузим их только на странице прогона
 const RunPage = lazy(() => import('./run/RunPage').then((m) => ({ default: m.RunPage })))
+const ComparePage = lazy(() => import('./compare/ComparePage').then((m) => ({ default: m.ComparePage })))
 
 const demos = [
   { id: DEMO_RUN_ID, label: 'Предел найден' },
@@ -32,6 +33,11 @@ export function App() {
           {/* key: каждый переход на форму начинает её заново, в том числе после «Повторить» */}
           <Route path="/" element={<ScenarioPage key={location.key} />} />
           <Route path="/lab" element={<EmulatorLabPage />} />
+          <Route path="/compare" element={
+            <Suspense fallback={<div className="page"><State kind="loading" title="Загружаем…" /></div>}>
+              <ComparePage />
+            </Suspense>
+          } />
           <Route
             path="/runs/:id"
             element={
@@ -99,6 +105,7 @@ function Sidebar() {
             </svg>
             Лаборатория
           </NavLink>
+          <NavLink to="/compare">Сравнение прогонов</NavLink>
 
           <span className="nav-group">Недавние</span>
           {recent.kind === 'loading' && <span className="nav-note">Загружаем…</span>}

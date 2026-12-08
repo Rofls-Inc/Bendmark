@@ -208,6 +208,9 @@ function Report({ run, offline }: PageProps) {
   const actions = (
     <>
       <button type="button" onClick={() => navigate('/', { state: { scenario: run.scenario } })}>Повторить</button>
+      {!isDemoRun(run.id) && run.status === 'completed' && (
+        <Link className="button" to={`/compare?before=${encodeURIComponent(run.id)}`}>Сравнить</Link>
+      )}
       {downloadable && (
         <a className="button" href={resultUrl(run.id)} download={`${run.scenario.name}-${run.id.slice(0, 8)}.json`}>
           Скачать result.json
