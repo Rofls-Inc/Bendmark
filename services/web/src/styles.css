@@ -1499,3 +1499,104 @@ button:disabled:hover {
     font-size: 16px;
   }
 }
+
+.regression-start {
+  align-self: end;
+}
+
+.regression-commits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 108px), 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regression-commit {
+  --commit-status: var(--text-4);
+
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+}
+
+.regression-commit-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1);
+}
+
+.regression-commit-dot {
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--commit-status);
+}
+
+.regression-commit[data-range='true'] {
+  box-shadow: inset 0 -2px var(--warn-line);
+}
+
+.regression-commit[data-status='normal'] { --commit-status: var(--ok); }
+.regression-commit[data-status='slowdown'] { --commit-status: var(--bad); }
+.regression-commit[data-status='insufficient_data'] { --commit-status: var(--warn); }
+
+.regression-commit[data-found='true'] {
+  --commit-status: var(--bad);
+
+  border-color: var(--bad-line);
+  background: var(--bad-soft);
+}
+
+.regression-commit[aria-current='step'] {
+  --commit-status: var(--accent);
+
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.regression-commit strong {
+  color: var(--text-3);
+}
+
+.regression-commit[data-status] strong {
+  color: var(--commit-status);
+}
+
+.regression-commit small {
+  color: var(--text-2);
+  font-size: var(--fs-micro);
+}
+
+.regression-progress h3 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.regression-comparison {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.regression-diff {
+  margin: 0;
+  padding: var(--s-3);
+  max-height: 28rem;
+  overflow: auto;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  font: var(--fs-caption) / 1.5 var(--font-code);
+}

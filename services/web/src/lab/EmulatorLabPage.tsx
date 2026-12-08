@@ -6,6 +6,7 @@ import { Field } from '../components/Field'
 import { State } from '../components/State'
 import { refreshRecent } from '../run/recent'
 import { formatNumber } from '../run/view'
+import { RegressionSearch } from './RegressionSearch'
 
 const modes = [
   { value: 'healthy', name: 'Норма', description: 'Обрабатывает запросы без ограничения размером пула.' },
@@ -50,6 +51,7 @@ export function EmulatorLabPage() {
               setAttempt((value) => value + 1)
             }}>Повторить</button>
           </State>}
+      <RegressionSearch />
     </div>
   )
 }
