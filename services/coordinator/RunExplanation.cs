@@ -7,6 +7,8 @@ namespace Bendmark.Coordinator;
 public sealed record RunExplanation(string Hypothesis, IReadOnlyList<RunFact> Facts, string Experiment)
 {
     public IReadOnlyList<RunExplanationSource> Sources { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EmulatorExperimentPlan? ExperimentPlan { get; init; }
 }
 
 public sealed record RunFact(uint StepIndex, double TargetRps, string Metric, double Value);
@@ -41,7 +43,10 @@ public sealed class RunExplanationClient(
         без измерений можно ссылаться только на request_count и skipped_count. Числа у фактов
         подставит Bendmark. Не дублируй численные значения метрик в гипотезе и эксперименте.
         Предложи ровно один проверочный эксперимент. Укажи, что изменить или измерить в повторном
-        прогоне и какой результат подтвердит либо ослабит гипотезу. Не обещай его выполнить.
+        прогоне и какой результат подтвердит либо ослабит гипотезу. Если один из experiment_options
+        проверяет гипотезу, укажи его parameter в experiment_parameter и опиши этот же эксперимент.
+        workers проверяет рост числа успешных ответов за секунду, queue_size — падение доли ошибок
+        с возможным ростом задержки. Укажи none, если ни один вариант не подходит.
         """;
 
     private static readonly JsonSerializerOptions Json = new()
@@ -90,8 +95,13 @@ public sealed class RunExplanationClient(
                     },
                 },
                 experiment = new { type = "string" },
+                experiment_parameter = new
+                {
+                    type = "string",
+                    @enum = new[] { "none", EmulatorExperimentPlan.Workers, EmulatorExperimentPlan.QueueSize },
+                },
             },
-            required = new[] { "hypothesis", "facts", "experiment" },
+            required = new[] { "hypothesis", "facts", "experiment", "experiment_parameter" },
             additionalProperties = false,
         },
     };
@@ -108,6 +118,7 @@ public sealed class RunExplanationClient(
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         var matches = await search.FindAsync(run, apiKey.Trim(), cancellationToken);
+        var experimentOptions = EmulatorExperimentPlan.Options(run);
         var configuredModel = configuration["OPENAI_MODEL"];
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
@@ -124,6 +135,7 @@ public sealed class RunExplanationClient(
                 planned_steps = run.Scenario.Steps?.Count,
                 run.Steps,
                 run.Analysis,
+                experiment_options = experimentOptions,
                 similar_reports = matches.Select(match => match.Report),
             }, Json),
             store = false,
@@ -140,7 +152,7 @@ public sealed class RunExplanationClient(
             var message = result?.Output?.FirstOrDefault(item => item?.Type == "message");
             var content = message?.Content is [ { Type: "output_text", Text: { } output } ] ? output : null;
             if (result?.Status == "completed" && content is not null &&
-                Ground(run, JsonSerializer.Deserialize<ModelExplanation>(content, Json)) is { } explanation)
+                Ground(run, JsonSerializer.Deserialize<ModelExplanation>(content, Json), experimentOptions) is { } explanation)
                 return Results.Ok(explanation with { Sources = matches.Select(match => match.Source).ToArray() });
 
             logger.LogWarning("OpenAI не вернул объяснение с проверяемыми фактами для прогона {RunId}", run.Id);
@@ -159,7 +171,7 @@ public sealed class RunExplanationClient(
             statusCode: StatusCodes.Status502BadGateway);
     }
 
-    private static RunExplanation? Ground(Run run, ModelExplanation? answer)
+    private static RunExplanation? Ground(Run run, ModelExplanation? answer, IReadOnlyList<EmulatorExperimentPlan> options)
     {
         if (answer?.Facts is not { Length: >= 1 and <= 4 } ||
             string.IsNullOrWhiteSpace(answer.Hypothesis) || string.IsNullOrWhiteSpace(answer.Experiment))
@@ -185,12 +197,16 @@ public sealed class RunExplanationClient(
             facts.Add(new RunFact(step.Index, step.TargetRps, metric, read(step)));
         }
 
-        return new RunExplanation(answer.Hypothesis.Trim(), facts, answer.Experiment.Trim());
+        return new RunExplanation(answer.Hypothesis.Trim(), facts, answer.Experiment.Trim())
+        {
+            ExperimentPlan = options.FirstOrDefault(option => option.Parameter == answer.ExperimentParameter),
+        };
     }
 
     private sealed record ModelResponse(string? Status, ModelOutput?[]? Output);
     private sealed record ModelOutput(string? Type, ModelContent?[]? Content);
     private sealed record ModelContent(string? Type, string? Text);
-    private sealed record ModelExplanation(string? Hypothesis, FactReference?[]? Facts, string? Experiment);
+    private sealed record ModelExplanation(
+        string? Hypothesis, FactReference?[]? Facts, string? Experiment, string? ExperimentParameter);
     private sealed record FactReference(uint StepIndex, string? Metric);
 }

@@ -1,4 +1,4 @@
-import type { EmulatorConfiguration, EmulatorSettings, Run, RunExplanation, RunList, RunStatus, Scenario } from './types'
+import type { EmulatorConfiguration, EmulatorExperimentPlan, EmulatorSettings, Run, RunExplanation, RunList, RunStatus, Scenario } from './types'
 
 const BASE = '/api'
 
@@ -113,6 +113,17 @@ export async function explainRun(id: string, signal: AbortSignal): Promise<RunEx
     signal,
   })
   if (response.ok)
+    return response.json()
+  throw await toError(response)
+}
+
+export async function startExperiment(id: string, parameter: EmulatorExperimentPlan['parameter']): Promise<{ id: string }> {
+  const response = await request(`${BASE}/runs/${encodeURIComponent(id)}/experiment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ parameter }),
+  })
+  if (response.status === 201)
     return response.json()
   throw await toError(response)
 }

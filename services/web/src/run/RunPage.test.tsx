@@ -3,7 +3,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Run, RunStatus } from '../api/types'
+import type { EmulatorExperimentPlan, Run, RunStatus } from '../api/types'
 import { demoRun } from '../demo/demoRun'
 import { type Call, json, mockFetch } from '../test/fetch'
 import { RunPage } from './RunPage'
@@ -339,6 +339,50 @@ describe('RunPage', () => {
     expect(panel.getByText('На последней ступени запросы могли скапливаться в очереди.')).toBeTruthy()
     expect(panel.getByRole('listitem').textContent).toContain('Ступень 7 при 400 запр/с. Задержка p99 812 мс')
     expect(panel.getByText('Повторите ступень со сбором длины очереди.')).toBeTruthy()
+  })
+
+  it('по подтверждению запускает эксперимент и показывает замер и ссылку на сравнение', async () => {
+    const afterId = '7f1c2b8e-0000-4000-8000-000000000003'
+    const plan: EmulatorExperimentPlan = {
+      parameter: 'workers', before: 3, after: 6, step_index: 7, target_rps: 400,
+      metric: 'successful_rps_in_step', baseline_value: 150, threshold: 275,
+    }
+    const calls = mockFetch((call) => {
+      if (call.url.endsWith('/explanation'))
+        return json(200, {
+          hypothesis: 'Не хватает обработчиков.',
+          facts: [{ step_index: 7, target_rps: 400, metric: 'error_rate_percent', value: 2.4 }],
+          experiment: 'Увеличьте число обработчиков.',
+          experiment_plan: plan,
+        })
+      if (call.url.endsWith('/experiment'))
+        return json(201, { id: afterId })
+      if (call.url === `/api/runs/${afterId}`)
+        return json(200, {
+          ...demoRun, id: afterId,
+          steps: demoRun.steps.map((step) => step.index === 7 ? { ...step, successful_rps_in_step: 320 } : step),
+          experiment: { baseline_id: ID, plan },
+        })
+      if (call.url.startsWith('/api/runs?'))
+        return json(200, { runs: [], next_before: null })
+      return json(200, { ...demoRun, id: ID })
+    })
+    renderPage()
+
+    const u = user()
+    await u.click(await screen.findByRole('button', { name: 'Объяснить через GPT' }))
+    const start = await screen.findByRole('button', { name: 'Проверить гипотезу' })
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.url))
+      .toEqual([`/api/runs/${ID}/explanation`])
+    await u.click(start)
+
+    const experiment = await screen.findByRole('region', { name: 'Проверка гипотезы' })
+    expect(within(experiment).getByText('Критерий выполнен')).toBeTruthy()
+    expect(experiment.textContent).toContain('150 успешных запр/с → 320 успешных запр/с')
+    expect(within(experiment).getByRole('link', { name: 'Сравнить до и после' }).getAttribute('href'))
+      .toBe(`/compare?before=${ID}&after=${afterId}`)
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.url))
+      .toEqual([`/api/runs/${ID}/explanation`, `/api/runs/${ID}/experiment`])
   })
 
   it('открывает исходный отчёт из списка похожих разборов', async () => {

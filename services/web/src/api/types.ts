@@ -118,12 +118,24 @@ export interface RunExplanation {
     value: number
   }[]
   experiment: string
+  experiment_plan?: EmulatorExperimentPlan
   sources?: {
     run_id: string
     scenario_name: string | null
     finished_at: string | null
     summary: string
   }[]
+}
+
+export interface EmulatorExperimentPlan {
+  parameter: 'workers' | 'queue_size'
+  before: number
+  after: number
+  step_index: number
+  target_rps: number
+  metric: 'successful_rps_in_step' | 'error_rate_percent'
+  baseline_value: number
+  threshold: number
 }
 
 export interface MlRunDiagnosis {
@@ -142,6 +154,7 @@ export interface Run {
   status: RunStatus
   agent_count?: number
   emulator_configuration?: Omit<EmulatorConfiguration, 'target_url'>
+  experiment?: { baseline_id: string; plan: EmulatorExperimentPlan }
   created_at: string
   started_at: string | null
   finished_at: string | null

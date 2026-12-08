@@ -193,6 +193,14 @@ app.MapPost("/runs/{id:guid}/explanation", async (
     return await explainer.ExplainAsync(run, cancellationToken);
 });
 
+app.MapPost("/runs/{id:guid}/experiment", async (Guid id, ExperimentRequest request, RunStore store,
+    RunQueue queue, AgentGroup agents, EmulatorLab lab, CancellationToken token) =>
+{
+    var baseline = store.Get(id, includeTelemetry: false);
+    return baseline is null ? Results.NotFound() :
+        await lab.StartExperimentAsync(baseline, request.Parameter, agents.Count, store, queue, token);
+});
+
 app.MapPost("/runs/{id:guid}/stop", async (Guid id, RunExecutor executor, CancellationToken cancellationToken) =>
 {
     var (outcome, run) = await executor.StopAsync(id, cancellationToken);
@@ -210,3 +218,5 @@ app.MapPost("/runs/{id:guid}/stop", async (Guid id, RunExecutor executor, Cancel
 app.Run();
 
 static string StatusName(RunStatus status) => JsonNamingPolicy.SnakeCaseLower.ConvertName(status.ToString());
+
+internal sealed record ExperimentRequest(string? Parameter);

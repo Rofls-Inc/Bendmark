@@ -47,6 +47,8 @@ public sealed record Run
     public required Scenario Scenario { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EmulatorRunConfiguration? EmulatorConfiguration { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RunExperiment? Experiment { get; init; }
     public IReadOnlyList<StepResultDto> Steps { get; init; } = [];
     // Поиск предела (#34): null, пока прогон не завершён, и у failed или без ступеней
     public Analysis? Analysis { get; init; }

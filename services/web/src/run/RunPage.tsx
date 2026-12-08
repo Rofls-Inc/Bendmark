@@ -10,6 +10,7 @@ import { StepsTable } from '../components/StepsTable'
 import { StopButton } from '../components/StopButton'
 import { isDemoRun } from '../demo/demoRun'
 import { ExplanationPanel } from './ExplanationPanel'
+import { ExperimentResult } from './ExperimentResult'
 import { MlDiagnosisPanel } from './MlDiagnosisPanel'
 import { TelemetryPanel } from './TelemetryPanel'
 import { useRun } from './useRun'
@@ -238,6 +239,7 @@ function Report({ run, offline }: PageProps) {
       )}
 
       <LimitCard run={run} failed={failed} />
+      <ExperimentResult run={run} />
 
       {skipped !== null && <SkippedNote step={skipped} />}
 
