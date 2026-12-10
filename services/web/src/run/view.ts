@@ -31,8 +31,8 @@ export function rpsAxis(points: ChartPoint[]): Axis {
 }
 
 // Ось p99 от нуля, линейная: равные деления — равные миллисекунды. Порог всегда попадает на ось.
-export function p99Axis(points: ChartPoint[], threshold = P99_THRESHOLD_MS): Axis {
-  return latencyMax(points.map((p) => p.p99), threshold)
+export function p99Axis(points: ChartPoint[], threshold = P99_THRESHOLD_MS, { fullRange = false } = {}): Axis {
+  return latencyMax(points.map((p) => p.p99), threshold, fullRange ? Infinity : undefined)
 }
 
 // То же для всех трёх перцентилей сразу
@@ -44,9 +44,9 @@ export function latencyAxis(points: LatencyPoint[], threshold = P99_THRESHOLD_MS
 // уменьшается при росте задержки. Всё выше округлённого верха рисуется у края.
 const LATENCY_CAP_FACTOR = 4
 
-function latencyMax(raw: (number | null)[], threshold: number): Axis {
+function latencyMax(raw: (number | null)[], threshold: number, cap = threshold * LATENCY_CAP_FACTOR): Axis {
   const max = Math.max(threshold, ...raw.filter((v): v is number => v !== null))
-  return linearAxis(Math.min(max, threshold * LATENCY_CAP_FACTOR))
+  return linearAxis(Math.min(max, cap))
 }
 
 // Значение в пределах оси: выше верхнего края — на краю. null остаётся null

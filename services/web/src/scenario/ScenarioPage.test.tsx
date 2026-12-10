@@ -12,11 +12,11 @@ function RunStub() {
   return <p>страница прогона {id}</p>
 }
 
-function renderPage(state?: { scenario: Scenario }) {
+function renderPage(state?: { scenario: Scenario }, desktop = false) {
   return render(
     <MemoryRouter initialEntries={[{ pathname: '/', state }]}>
       <Routes>
-        <Route path="/" element={<ScenarioPage />} />
+        <Route path="/" element={<ScenarioPage desktop={desktop} />} />
         <Route path="/runs/:id" element={<RunStub />} />
       </Routes>
     </MemoryRouter>,
@@ -110,11 +110,15 @@ describe('ScenarioPage', () => {
     await userEvent.clear(screen.getByDisplayValue('45'))
     expect((screen.getByRole('button', { name: 'Запустить' }) as HTMLButtonElement).disabled).toBe(true)
   })
-  it('POST с заголовками и телом уходит координатору', async () => {
+  it.each([false, true])('POST с заголовками и телом уходит координатору (desktop=%s)', async (desktop) => {
     const calls = mockFetch((call) => call.method === 'POST'
       ? json(201, { id: 'run-2', status: 'created' })
       : json(200, { runs: [], next_before: null }))
-    renderPage()
+    renderPage(undefined, desktop)
+
+    const details = screen.queryByText('Заголовки запроса')?.closest('details')
+    if (desktop)
+      expect(details?.open).toBe(false)
 
     // У GET поля тела нет
     expect(screen.queryByPlaceholderText('{"quantity": 5}')).toBeNull()
@@ -124,6 +128,8 @@ describe('ScenarioPage', () => {
     // Тело без Content-Type не запускается
     expect(screen.getByText(/нужен заголовок Content-Type/)).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Запустить' }) as HTMLButtonElement).disabled).toBe(true)
+    if (desktop)
+      expect(details?.open).toBe(true)
 
     await userEvent.click(screen.getByPlaceholderText('Content-Type: application/json'))
     await userEvent.paste('Content-Type: application/json\nX-Trace: abc')
@@ -138,16 +144,18 @@ describe('ScenarioPage', () => {
     })
   })
 
-  it('«Повторить» переносит заголовки и тело', () => {
+  it.each([false, true])('«Повторить» переносит заголовки и тело (desktop=%s)', (desktop) => {
     renderPage({
       scenario: {
         name: 'orders',
         target: { url: 'http://shop:8080/orders', method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'qty=5' },
         steps: [{ target_rps: 10, duration_seconds: 5 }],
       },
-    })
+    }, desktop)
     expect(screen.getByDisplayValue('PUT')).toBeTruthy()
     expect(screen.getByDisplayValue('Content-Type: text/plain')).toBeTruthy()
     expect(screen.getByDisplayValue('qty=5')).toBeTruthy()
+    if (desktop)
+      expect(screen.getByText('Заголовки запроса').closest('details')?.open).toBe(true)
   })
 })

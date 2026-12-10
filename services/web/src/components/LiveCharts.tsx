@@ -18,6 +18,7 @@ interface Props {
   steps: StepResult[]
   // Нагрузка всех ступеней сценария: ось сразу на весь прогон, будущие ступени пустые
   plannedTargets: number[]
+  desktop?: boolean
 }
 
 const tooltipLabel = (value: unknown) => `Нагрузка ${value} запр/с`
@@ -35,7 +36,7 @@ function xAxis(plannedTargets: number[]) {
 }
 
 // Задержка по ступеням: p50, p90, p99 и порог отказа
-export function LatencyChart({ steps, plannedTargets }: Props) {
+export function LatencyChart({ steps, plannedTargets, desktop = false }: Props) {
   const points = toLatencyPoints(steps)
   const axis = latencyAxis(points)
   const shown = withShown(points, ['p50', 'p90', 'p99'], axis)
@@ -43,7 +44,7 @@ export function LatencyChart({ steps, plannedTargets }: Props) {
 
   return (
     <div>
-      <ResponsiveContainer width="100%" height={260}>
+      <ResponsiveContainer width="100%" height={desktop ? 220 : 260}>
         <LineChart data={shown} margin={{ top: 16, right: 16, bottom: 8, left: 0 }}>
           <CartesianGrid {...gridProps} />
           {xAxis(plannedTargets)}
@@ -54,7 +55,7 @@ export function LatencyChart({ steps, plannedTargets }: Props) {
             y={P99_THRESHOLD_MS}
             stroke="var(--bad)"
             strokeDasharray="4 4"
-            label={{ value: `порог ${P99_THRESHOLD_MS} мс`, ...thresholdLabel }}
+            label={desktop ? undefined : { value: `порог ${P99_THRESHOLD_MS} мс`, ...thresholdLabel }}
           />
           <Line dataKey="p50Shown" name="p50, мс" stroke="var(--series-p50)" strokeWidth={1.5}
             dot={overflowDot('p50', axis, 'var(--series-p50)')} isAnimationActive={false} />
@@ -70,13 +71,13 @@ export function LatencyChart({ steps, plannedTargets }: Props) {
 }
 
 // Пропускная против целевой нагрузки: пока линии совпадают, сервис справляется
-export function ThroughputChart({ steps, plannedTargets }: Props) {
+export function ThroughputChart({ steps, plannedTargets, desktop = false }: Props) {
   const points = toChartPoints(steps)
   const axis = rpsAxis(plannedTargets.map((target) => ({ target, throughput: target, p99: null })))
   const planned = plannedTargets.map((target) => ({ target }))
 
   return (
-    <ResponsiveContainer width="100%" height={260}>
+    <ResponsiveContainer width="100%" height={desktop ? 220 : 260}>
       <LineChart margin={{ top: 16, right: 16, bottom: 8, left: 0 }}>
         <CartesianGrid {...gridProps} />
         {xAxis(plannedTargets)}

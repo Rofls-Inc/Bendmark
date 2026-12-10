@@ -4,14 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Run } from '../api/types'
-import { demoRun } from '../demo/demoRun'
+import { limitFoundRun } from '../test/limitFoundRun'
 import { json, mockFetch } from '../test/fetch'
 import { ComparePage } from './ComparePage'
 import { pairSteps } from './compareSteps'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('показывает настройки сохранённых прогонов и разницу на общей ступени', async () => {
+it.each([false, true])('показывает настройки и разницу на общей ступени (desktop=%s)', async (desktop) => {
   const before = example('before', 3, 1100, 25, 12)
   const after = example('after', 6, 250, 0, 18)
   const calls = mockFetch(({ url }) => {
@@ -26,7 +26,7 @@ it('показывает настройки сохранённых прогон�
     return json(200, url.endsWith('/before') ? before : after)
   })
 
-  render(<MemoryRouter initialEntries={['/compare?before=before']}><ComparePage /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/compare?before=before']}><ComparePage desktop={desktop} /></MemoryRouter>)
   const afterSelect = screen.getByRole('combobox', { name: 'После' })
   await within(afterSelect).findByRole('option', { name: /После настройки/ })
   await userEvent.selectOptions(afterSelect, 'after')
@@ -34,15 +34,23 @@ it('показывает настройки сохранённых прогон�
   const metrics = within(await screen.findByRole('region', { name: 'Разница на одной ступени' }))
   expect(metrics.getByText('12 → 18')).toBeTruthy()
   expect(metrics.getByText('-25 п. п.')).toBeTruthy()
-  const table = within(screen.getByRole('region', { name: 'Ступени · до → после' }))
+  const table = within(screen.getByRole('region', { name: desktop ? 'Общие ступени' : 'Ступени · до → после' }))
   expect(table.getByText('25 → 0')).toBeTruthy()
+  if (desktop) {
+    expect(screen.getByRole('link', { name: 'Открыть отчёт «До»' }).getAttribute('href')).toBe('/runs/before')
+    expect(screen.getByRole('link', { name: 'Открыть отчёт «После»' }).getAttribute('href')).toBe('/runs/after')
+    const summary = screen.getByText('Параметры обоих прогонов')
+    expect(summary.closest('details')?.open).toBe(false)
+    await userEvent.click(summary)
+    expect(summary.closest('details')?.open).toBe(true)
+  }
   expect(screen.getAllByText('Обработчики')).toHaveLength(2)
   expect(calls.map((call) => call.url)).toContain('/api/runs/before')
   expect(calls.map((call) => call.url)).toContain('/api/runs/after')
 })
 
 it('сопоставляет ступени по нагрузке и длительности и исключает пропуски', () => {
-  const step = demoRun.steps[0]
+  const step = limitFoundRun.steps[0]
   const longer = { ...step, duration_seconds: step.duration_seconds + 1 }
   const skipped = { ...step, skipped_count: 2 }
   expect(pairSteps([step], [longer])).toEqual([])
@@ -51,10 +59,10 @@ it('сопоставляет ступени по нагрузке и длите�
 
 function example(id: string, workers: number, p99: number, errorRate: number, successfulRps: number): Run {
   return {
-    ...demoRun,
+    ...limitFoundRun,
     id,
     status: 'completed',
-    scenario: { ...demoRun.scenario, name: id === 'before' ? 'До настройки' : 'После настройки' },
+    scenario: { ...limitFoundRun.scenario, name: id === 'before' ? 'До настройки' : 'После настройки' },
     emulator_configuration: {
       capacity_rps: workers * 4,
       settings: {
@@ -63,7 +71,7 @@ function example(id: string, workers: number, p99: number, errorRate: number, su
       },
     },
     steps: [{
-      ...demoRun.steps[0],
+      ...limitFoundRun.steps[0],
       target_rps: 18,
       throughput_rps: 18.3,
       latency_ms: { p50: 250, p90: p99, p99 },

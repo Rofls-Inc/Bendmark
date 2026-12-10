@@ -79,18 +79,20 @@ export function TelemetryPanel({ run }: { run: Run }) {
   const visible = seriesPlots.length > 0 && latencies.length > 0 ? [plots[0], ...seriesPlots] : seriesPlots
 
   return (
-    <section className="panel" aria-labelledby="telemetry-heading">
+    <section className="panel telemetry-panel" aria-labelledby="telemetry-heading">
       <div className="panel-head">
         <h2 id="telemetry-heading">Телеметрия цели</h2>
         {visible.length > 0 && (
-          <span className="hint">Время от начала прогона{windows.length > 0 && ' · пунктир отмечает начало ступени'}</span>
+          <span className="hint telemetry-context">Время от начала прогона{windows.length > 0 && ' · пунктир отмечает начало ступени'}</span>
         )}
       </div>
       {visible.length === 0 && <p className="muted" role="status">Замеры от цели недоступны.</p>}
       {telemetry.status === 'partial' && (
         <p className="note warn">Телеметрия неполная{telemetry.failed_polls > 0 && ` · пропущено опросов: ${telemetry.failed_polls}`}.</p>
       )}
-      {visible.length > 0 && missingWindows && <p className="hint">Для ступеней без временных меток показаны расчётные границы.</p>}
+      {visible.length > 0 && missingWindows && (
+        <p className="hint telemetry-boundaries">Для ступеней без временных меток показаны расчётные границы.</p>
+      )}
       {visible.length > 0 && (
         <div className="grid even">
           {visible.map((plot) => (

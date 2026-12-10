@@ -1,0 +1,162 @@
+.desktop-scenario .desktop-toolbar {
+  margin-bottom: var(--s-3);
+}
+
+.desktop-scenario .scenario-grid {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.desktop-scenario .scenario-settings {
+  gap: var(--s-4);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.desktop-scenario .scenario-panel {
+  min-width: 0;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.desktop-scenario .scenario-panel-head {
+  margin: calc(-1 * var(--s-5)) calc(-1 * var(--s-5)) 0;
+  padding: var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.desktop-scenario .scenario-panel-head h2 {
+  font-size: 15px;
+}
+
+.desktop-scenario .field .label {
+  color: var(--text-2);
+}
+
+.desktop-scenario .control {
+  background: var(--surface-2);
+}
+
+.desktop-scenario .scenario-ramp-fields {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.scenario-headers {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line-1);
+}
+
+.scenario-headers summary {
+  width: fit-content;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.scenario-headers summary:hover {
+  color: var(--text-1);
+}
+
+.scenario-headers[open] summary {
+  margin-bottom: var(--s-3);
+}
+
+.scenario-plan-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  align-items: start;
+  gap: var(--s-4) var(--s-6);
+}
+
+.scenario-plan-overview p {
+  margin: 0;
+}
+
+.scenario-plan-duration,
+.scenario-plan-range {
+  color: var(--text-1);
+  font-size: clamp(18px, 1.65vw, 24px);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.scenario-plan-range {
+  color: var(--accent);
+}
+
+.scenario-plan-chart {
+  min-width: 0;
+  margin: 0;
+}
+
+.scenario-plan-chart .bars {
+  height: 118px;
+  gap: 2px;
+  padding-bottom: 19px;
+  margin: 0;
+}
+
+.scenario-plan-chart .bar-col {
+  position: relative;
+}
+
+.scenario-plan-chart .bar {
+  border-top-color: color-mix(in srgb, var(--accent) 55%, var(--line-1));
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface-2));
+}
+
+.scenario-plan-chart .bar-col:last-child .bar {
+  background: color-mix(in srgb, var(--accent) 72%, var(--surface-2));
+}
+
+.scenario-plan-chart .bar-col span {
+  position: absolute;
+  top: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.scenario-plan-chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line-1);
+}
+
+.scenario-plan-facts {
+  margin: 0;
+  font-size: var(--fs-dense);
+}
+
+.scenario-plan-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s-3);
+  padding: 6px 0;
+}
+
+.scenario-plan-facts > div + div {
+  border-top: 1px solid var(--line-1);
+}
+
+.scenario-plan-facts > .scenario-plan-target {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.scenario-plan-facts dt {
+  color: var(--text-3);
+}
+
+.scenario-plan-facts dd {
+  margin: 0;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}

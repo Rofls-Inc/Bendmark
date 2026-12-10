@@ -1,0 +1,101 @@
+.desktop-lab .desktop-toolbar {
+  margin-bottom: var(--s-3);
+}
+
+.desktop-lab .lab-panel-head {
+  margin: calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0;
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.desktop-lab .lab-panel-head h2 {
+  font-size: 15px;
+}
+
+.desktop-lab :is(.field, .lab-modes) .label {
+  color: var(--text-2);
+}
+
+.desktop-lab .control {
+  background: var(--surface-2);
+}
+
+.desktop-lab .lab-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.desktop-lab .lab-mode {
+  padding: var(--s-2) var(--s-3);
+  border-color: var(--line-1);
+}
+
+.desktop-lab .lab-mode strong {
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.desktop-lab .lab-mode:has(:checked) {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line-1));
+  background: var(--accent-soft);
+}
+
+.desktop-lab .lab-mode:focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.desktop-lab .lab-parameters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.desktop-lab .lab-options {
+  padding: var(--s-3) 0;
+  border-block: 1px solid var(--line-1);
+}
+
+.desktop-lab .lab-preview .facts {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  column-gap: var(--s-3);
+}
+
+.desktop-lab .lab-preview-target {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-3);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.desktop-lab .lab-preview-message {
+  margin: 0;
+}
+
+.desktop-lab .lab-preview-actions {
+  padding-top: var(--s-1);
+}
+
+.desktop-lab .lab-regression-form {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.desktop-lab .lab-regression-error {
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.desktop-lab .lab-regression-error > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.desktop-lab .regression-progress {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line-1);
+}
+
+.desktop-lab .regression-comparison {
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-lg);
+}

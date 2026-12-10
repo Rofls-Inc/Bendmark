@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EmulatorExperimentPlan, Run, RunStatus } from '../api/types'
-import { demoRun } from '../demo/demoRun'
+import { limitFoundRun } from '../test/limitFoundRun'
 import { type Call, json, mockFetch } from '../test/fetch'
 import { RunPage } from './RunPage'
 import { refreshRecent } from './recent'
@@ -14,23 +14,23 @@ const ID = '7f1c2b8e-0000-4000-8000-000000000001'
 
 function run(status: RunStatus, stepCount: number, extra: Partial<Run> = {}): Run {
   return {
-    ...demoRun,
+    ...limitFoundRun,
     id: ID,
     status,
     started_at: status === 'created' ? null : new Date().toISOString(),
     finished_at: null,
     error: null,
-    steps: demoRun.steps.slice(0, stepCount),
+    steps: limitFoundRun.steps.slice(0, stepCount),
     analysis: null,
     ...extra,
   }
 }
 
-function renderPage() {
+function renderPage(desktop = false) {
   return render(
     <MemoryRouter initialEntries={[`/runs/${ID}`]}>
       <Routes>
-        <Route path="/runs/:id" element={<RunPage />} />
+        <Route path="/runs/:id" element={<RunPage desktop={desktop} />} />
         <Route path="/" element={<p>форма сценария</p>} />
       </Routes>
     </MemoryRouter>,
@@ -125,7 +125,19 @@ describe('RunPage', () => {
     expect(await screen.findByText(/в очереди и ждёт агента/)).toBeTruthy()
   })
 
-  it('останавливает прогон после подтверждения', async () => {
+  it('в тёмном десктопном прогоне отделяет текущую ступень от замеров завершённой', async () => {
+    mockFetch(() => json(200, run('running', 1)))
+    renderPage(true)
+
+    const progress = within(await screen.findByRole('region', { name: 'Ход прогона' }))
+    expect(progress.getByText('2 из 7')).toBeTruthy()
+    expect(progress.getByText('Целевая нагрузка').nextElementSibling?.textContent).toBe('150 запросов/с')
+    const measurements = within(screen.getByRole('region', { name: 'Последняя завершённая ступень' }))
+    expect(measurements.getByText('Пропускная способность').nextElementSibling?.textContent).toBe('100 запросов/с')
+    expect(measurements.queryByText('150 запросов/с')).toBeNull()
+  })
+
+  it.each([false, true])('останавливает прогон после подтверждения (desktop=%s)', async (desktop) => {
     let stopped = false
     const aborted = run('aborted', 2, { finished_at: new Date().toISOString() })
     const calls = mockFetch((call) => {
@@ -133,7 +145,7 @@ describe('RunPage', () => {
         stopped = true
       return json(200, stopped ? aborted : run('running', 2))
     })
-    renderPage()
+    renderPage(desktop)
     const u = user()
 
     await u.click(await screen.findByRole('button', { name: 'Остановить' }))
@@ -228,9 +240,9 @@ describe('RunPage', () => {
   it('показывает успешные ответы в окне и отличает ноль от пропущенного значения', async () => {
     mockFetch(() => json(200, run('completed', 3, {
       steps: [
-        { ...demoRun.steps[0], successful_rps_in_step: 12.5 },
-        { ...demoRun.steps[1], successful_rps_in_step: 0 },
-        demoRun.steps[2],
+        { ...limitFoundRun.steps[0], successful_rps_in_step: 12.5 },
+        { ...limitFoundRun.steps[1], successful_rps_in_step: 0 },
+        limitFoundRun.steps[2],
       ],
     })))
     renderPage()
@@ -243,7 +255,7 @@ describe('RunPage', () => {
 
   it('пропуски агента отмечены', async () => {
     mockFetch(() => json(200, run('completed', 3, {
-      steps: demoRun.steps.slice(0, 3).map((s) => (s.index === 3 ? { ...s, skipped_count: 40 } : s)),
+      steps: limitFoundRun.steps.slice(0, 3).map((s) => (s.index === 3 ? { ...s, skipped_count: 40 } : s)),
     })))
     renderPage()
     expect(await screen.findByText(/С 3-й ступени агент не успевал/)).toBeTruthy()
@@ -281,7 +293,7 @@ describe('RunPage', () => {
   it('отчёт начинается с карточки предела', async () => {
     mockFetch((call) => call.url.startsWith('/api/runs?')
       ? json(200, { runs: [], next_before: null })
-      : json(200, { ...demoRun, id: ID }))
+      : json(200, { ...limitFoundRun, id: ID }))
     renderPage()
 
     const card = await screen.findByRole('region', { name: 'Предел' })
@@ -305,7 +317,7 @@ describe('RunPage', () => {
     }
     mockFetch((call) => call.url.startsWith('/api/runs?')
       ? json(200, { runs: [], next_before: null })
-      : json(200, { ...demoRun, id: ID, analysis: { ...demoRun.analysis, diagnosis } }))
+      : json(200, { ...limitFoundRun, id: ID, analysis: { ...limitFoundRun.analysis, diagnosis } }))
     renderPage()
 
     expect(await screen.findByText('Сервис отклоняет нагрузку')).toBeTruthy()
@@ -317,7 +329,7 @@ describe('RunPage', () => {
     const model = new Promise<Response>((resolve) => { finish = resolve })
     const calls = mockFetch((call) => call.method === 'POST'
       ? model
-      : json(200, { ...demoRun, id: ID }))
+      : json(200, { ...limitFoundRun, id: ID }))
     renderPage()
     const button = await screen.findByRole('button', { name: 'Объяснить через GPT' })
     expect(calls.some((call) => call.method === 'POST')).toBe(false)
@@ -359,13 +371,13 @@ describe('RunPage', () => {
         return json(201, { id: afterId })
       if (call.url === `/api/runs/${afterId}`)
         return json(200, {
-          ...demoRun, id: afterId,
-          steps: demoRun.steps.map((step) => step.index === 7 ? { ...step, successful_rps_in_step: 320 } : step),
+          ...limitFoundRun, id: afterId,
+          steps: limitFoundRun.steps.map((step) => step.index === 7 ? { ...step, successful_rps_in_step: 320 } : step),
           experiment: { baseline_id: ID, plan },
         })
       if (call.url.startsWith('/api/runs?'))
         return json(200, { runs: [], next_before: null })
-      return json(200, { ...demoRun, id: ID })
+      return json(200, { ...limitFoundRun, id: ID })
     })
     renderPage()
 
@@ -398,8 +410,8 @@ describe('RunPage', () => {
         }],
       })
       : call.url === `/api/runs/${sourceId}`
-        ? json(200, { ...demoRun, id: sourceId, scenario: { ...demoRun.scenario, name: 'Исходный прогон' } })
-        : json(200, { ...demoRun, id: ID }))
+        ? json(200, { ...limitFoundRun, id: sourceId, scenario: { ...limitFoundRun.scenario, name: 'Исходный прогон' } })
+        : json(200, { ...limitFoundRun, id: ID }))
     renderPage()
     await user().click(await screen.findByRole('button', { name: 'Объяснить через GPT' }))
 
@@ -418,7 +430,7 @@ describe('RunPage', () => {
     let attempts = 0
     mockFetch((call) => {
       if (call.method !== 'POST')
-        return json(200, { ...demoRun, id: ID })
+        return json(200, { ...limitFoundRun, id: ID })
       if (++attempts === 1)
         return json(504, { detail: 'OpenAI не ответил вовремя.' })
       return json(200, {

@@ -41,7 +41,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : 'З
 const filePath = (id: string, file: string) =>
   `/searches/${encodeURIComponent(id)}/files/${file.split('/').map(encodeURIComponent).join('/')}`
 
-export function RegressionSearch() {
+export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
   const [config, setConfig] = useState<SearchConfig | null>(null)
   const [retry, setRetry] = useState(0)
   const [fast, setFast] = useState('')
@@ -124,9 +124,13 @@ export function RegressionSearch() {
   }
 
   return (
-    <section className="panel" aria-labelledby="regression-heading">
-      <h2 id="regression-heading">Поиск замедления по коммитам</h2>
-      {config ? <form className="row" onSubmit={(event) => void start(event)}>
+    <section className="panel lab-regression" aria-labelledby="regression-heading">
+      <div className="panel-head lab-panel-head">
+        <h2 id="regression-heading">Поиск замедления по коммитам</h2>
+        {desktop && (error ? <span className="warning-text">{config ? 'Ошибка запроса' : 'API недоступен'}</span>
+          : config && <span className="hint">{busy ? 'Идёт поиск' : 'API подключён'}</span>)}
+      </div>
+      {config ? <form className="row lab-regression-form" onSubmit={(event) => void start(event)}>
         <Field label="Коммит до замедления">
           <select value={fast} disabled={busy} onChange={(event) => setFast(event.target.value)}>
             {config.commits.map((commit) => <option key={commit} value={commit}>{short(commit)}</option>)}
@@ -138,11 +142,11 @@ export function RegressionSearch() {
           </select>
         </Field>
         <div className="actions regression-start">
-          <button type="submit" className="primary" disabled={busy || !rangeValid}>Запустить поиск</button>
+          <button type="submit" className={desktop ? undefined : 'primary'} disabled={busy || !rangeValid}>Запустить поиск</button>
         </div>
       </form> : !error && <p role="status">Загружаем коммиты…</p>}
       {config && !rangeValid && <p className="hint">Выбери более поздний коммит в правой границе.</p>}
-      {error && <div className="actions">
+      {error && <div className="actions lab-regression-error">
         <p role="alert">{error}</p>
         {!config && <button type="button" onClick={() => {
           setError('')
