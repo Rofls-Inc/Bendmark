@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { resultUrl } from '../api/client'
-import { FINAL_STATUSES, type Run, type Target } from '../api/types'
+import { FINAL_STATUSES, type Diagnosis, type Run, type Target } from '../api/types'
 import { LatencyChart, ThroughputChart } from '../components/LiveCharts'
 import { PerformanceChart } from '../components/PerformanceChart'
 import { State } from '../components/State'
@@ -24,7 +24,7 @@ import {
   progress,
 } from './view'
 
-export function RunPage() {
+export function RunPage({ desktopDark = false }: { desktopDark?: boolean }) {
   const { id = '' } = useParams()
   const { state, applyRun } = useRun(id)
 
@@ -41,7 +41,7 @@ export function RunPage() {
 
   const { run, offline } = state
   return FINAL_STATUSES.includes(run.status)
-    ? <Report run={run} offline={offline} />
+    ? <Report run={run} offline={offline} desktopDark={desktopDark} />
     : <Live run={run} offline={offline} onStopped={applyRun} />
 }
 
@@ -197,14 +197,22 @@ function Live({ run, offline, onStopped }: PageProps & { onStopped: (run: Run) =
   )
 }
 
-function Report({ run, offline }: PageProps) {
+function Report({ run, offline, desktopDark }: PageProps & { desktopDark: boolean }) {
   const navigate = useNavigate()
+  const [explanationAction, setExplanationAction] = useState<HTMLDivElement | null>(null)
   const { steps, analysis } = run
   const failed = analysis?.status === 'found' && analysis.failed_step_index != null
     ? steps.find((s) => s.index === analysis.failed_step_index)
     : undefined
   const skipped = firstSkippedStep(steps)
   const downloadable = !isDemoRun(run.id) && (run.status === 'completed' || run.status === 'aborted')
+  const canExplain = steps.length > 0 && downloadable && (analysis?.status === 'found' ||
+    analysis?.status === 'not_found' || analysis?.status === 'undetermined')
+  const download = downloadable && (
+    <a className="button" href={resultUrl(run.id)} download={`${run.scenario.name}-${run.id.slice(0, 8)}.json`}>
+      Скачать result.json
+    </a>
+  )
 
   const actions = (
     <>
@@ -212,17 +220,35 @@ function Report({ run, offline }: PageProps) {
       {!isDemoRun(run.id) && run.status === 'completed' && (
         <Link className="button" to={`/compare?before=${encodeURIComponent(run.id)}`}>Сравнить</Link>
       )}
-      {downloadable && (
-        <a className="button" href={resultUrl(run.id)} download={`${run.scenario.name}-${run.id.slice(0, 8)}.json`}>
-          Скачать result.json
-        </a>
-      )}
+      {!desktopDark && download}
     </>
   )
 
   return (
-    <div className="page">
-      <Header run={run} subtitle="отчёт" actions={actions} />
+    <div className={desktopDark ? 'page desktop-report' : 'page'}>
+      {desktopDark && (
+        <div className="report-toolbar">
+          <span className="report-title">Отчёт о прогоне</span>
+          <div className="actions">
+            {actions}
+            {downloadable && (
+              <details className="report-actions" onKeyDown={(event) => {
+                if (event.key === 'Escape' && event.currentTarget.open) {
+                  event.currentTarget.open = false
+                  event.currentTarget.querySelector('summary')?.focus()
+                }
+              }}>
+                <summary aria-label="Ещё действия" title="Ещё действия">⋯</summary>
+                <div className="report-actions-popover">
+                  {download}
+                  {canExplain && <div ref={setExplanationAction} />}
+                </div>
+              </details>
+            )}
+          </div>
+        </div>
+      )}
+      <Header run={run} subtitle="отчёт" actions={desktopDark ? undefined : actions} />
       {offline && <Offline />}
 
       {run.status === 'failed' && (
@@ -238,7 +264,7 @@ function Report({ run, offline }: PageProps) {
         </p>
       )}
 
-      <LimitCard run={run} failed={failed} />
+      <LimitCard run={run} failed={failed} desktopDark={desktopDark} />
       <ExperimentResult run={run} />
 
       {skipped !== null && <SkippedNote step={skipped} />}
@@ -250,11 +276,14 @@ function Report({ run, offline }: PageProps) {
       ) : (
         <div className="grid report">
           <div className="column">
-            <section className="panel">
-              <h2>Кривая производительности</h2>
+            <section className={desktopDark ? 'report-charts' : 'panel'}>
+              <h2>{desktopDark ? 'Замеры под нагрузкой' : 'Кривая производительности'}</h2>
               <PerformanceChart
                 steps={steps}
                 limitRps={analysis?.status === 'found' ? analysis.limit_rps : null}
+                desktop={desktopDark}
+                failedRps={failed?.target_rps}
+                limitConfirmed={analysis?.limit_confirmed}
               />
             </section>
             <section className="panel">
@@ -266,28 +295,32 @@ function Report({ run, offline }: PageProps) {
             </section>
           </div>
           <div className="column">
-            <RunFacts run={run} />
-            <section className="panel">
-              <h2>Почему отказ</h2>
-              <Reasons analysis={analysis} />
-            </section>
-            <section className="panel">
-              <h2>Диагноз</h2>
-              <DiagnosisNote analysis={analysis} />
-            </section>
-            {run.ml_diagnosis && <MlDiagnosisPanel diagnosis={run.ml_diagnosis} />}
-            {downloadable && (analysis?.status === 'found' || analysis?.status === 'not_found' ||
-              analysis?.status === 'undetermined') && <ExplanationPanel key={run.id} runId={run.id} />}
+            {desktopDark
+              ? <ReportDetails key={run.id} run={run} failed={failed} />
+              : <>
+                  <RunFacts run={run} />
+                  <section className="panel">
+                    <h2>Почему отказ</h2>
+                    <Reasons analysis={analysis} />
+                  </section>
+                  <section className="panel">
+                    <h2>Диагноз</h2>
+                    <DiagnosisNote analysis={analysis} />
+                  </section>
+                  {run.ml_diagnosis && <MlDiagnosisPanel diagnosis={run.ml_diagnosis} />}
+                </>}
+            {canExplain && <ExplanationPanel key={run.id} runId={run.id}
+              actionHost={desktopDark ? explanationAction : undefined} />}
           </div>
         </div>
       )}
-      <TelemetryPanel run={run} />
+      {(!desktopDark || steps.length === 0) && <TelemetryPanel run={run} />}
     </div>
   )
 }
 
 // Главный вывод отчёта: предел или почему его нет, и что было на ступени отказа
-function LimitCard({ run, failed }: { run: Run; failed?: Run['steps'][number] }) {
+function LimitCard({ run, failed, desktopDark }: { run: Run; failed?: Run['steps'][number]; desktopDark: boolean }) {
   const head = headline(run)
   const confirmed = run.analysis?.limit_confirmed
   const emptyValue = head.kind === 'pending' ? 'Ищем предел…'
@@ -296,7 +329,8 @@ function LimitCard({ run, failed }: { run: Run; failed?: Run['steps'][number] })
   return (
     <section className="limit" aria-label="Предел">
       <div className="limit-value">
-        <h2 className="label">Предел</h2>
+        <h2 className="label">{desktopDark && head.kind === 'lower-bound' ? 'Нижняя оценка'
+          : desktopDark && failed && confirmed === false ? 'Оценка предела' : 'Предел'}</h2>
         {head.value != null
           ? (
             <p className="big">
@@ -308,6 +342,7 @@ function LimitCard({ run, failed }: { run: Run; failed?: Run['steps'][number] })
           )
           : <p className="caption">{emptyValue}</p>}
         {failed && confirmed === false && <p className="limit-warning">Предел не подтверждён</p>}
+        {desktopDark && failed && confirmed === true && <p className="limit-confirmed">Отказ подтверждён</p>}
       </div>
       {failed ? (
         <div className="limit-details">
@@ -315,19 +350,91 @@ function LimitCard({ run, failed }: { run: Run; failed?: Run['steps'][number] })
             <h3>Отказ на ступени {failed.index}</h3>
             <span className="limit-text num">при {formatNumber(failed.target_rps)} запр/с</span>
           </header>
+          {desktopDark && <p className="limit-cause">{diagnosisSummary(run.analysis?.diagnosis)}</p>}
           <dl className="limit-metrics">
             <div>
               <dt className="label">Задержка p99</dt>
-              <dd className="num">{formatNumber(failed.latency_ms.p99)} мс</dd>
+              <dd className="num">{desktopDark && failed.request_count === 0 ? '—' : `${formatNumber(failed.latency_ms.p99)} мс`}</dd>
             </div>
             <div>
               <dt className="label">Доля ошибок</dt>
-              <dd className="num">{formatNumber(failed.errors.rate_percent, 1)} %</dd>
+              <dd className="num">{desktopDark && failed.request_count === 0
+                ? '—' : `${formatNumber(failed.errors.rate_percent, 1)} %`}</dd>
             </div>
           </dl>
           {confirmed == null && <p className="limit-text">{head.caption}</p>}
+          {desktopDark && <a className="limit-evidence" href="#report-diagnosis" onClick={(event) => {
+            const details = document.getElementById('report-diagnosis')
+            if (details instanceof HTMLDetailsElement) {
+              event.preventDefault()
+              details.open = true
+              details.querySelector('summary')?.focus({ preventScroll: true })
+              details.scrollIntoView({ block: 'start' })
+            }
+          }}>Диагноз и признаки ↓</a>}
         </div>
       ) : <p className="limit-text">{head.caption}</p>}
+    </section>
+  )
+}
+
+const diagnosisCauses: Record<NonNullable<Diagnosis['cause']>, string | null> = {
+  rejecting: 'сервис отклоняет запросы',
+  slow_responses: 'сервис не успевает отвечать',
+  saturation: 'насыщение ресурсов сервиса',
+  inconclusive: null,
+}
+
+function diagnosisSummary(diagnosis?: Diagnosis | null) {
+  const cause = diagnosis?.status === 'diagnosed' && diagnosis.cause ? diagnosisCauses[diagnosis.cause] : null
+  return cause ? `Вероятная причина — ${cause}` : 'Причина отказа не определена'
+}
+
+function ReportDetails({ run, failed }: { run: Run; failed?: Run['steps'][number] }) {
+  const [telemetryOpen, setTelemetryOpen] = useState(false)
+  const telemetry = run.telemetry
+  const diagnosis = run.analysis?.diagnosis
+
+  return (
+    <section className="panel report-details" aria-labelledby="report-details-title">
+      <h2 id="report-details-title">Подробности</h2>
+      <details id="report-diagnosis">
+        <summary>
+          <span>Диагноз и признаки</span>
+          {failed && <span className="hint">{diagnosisSummary(diagnosis)}</span>}
+        </summary>
+        <div className="report-detail-content">
+          <h3>Диагноз</h3>
+          <DiagnosisNote analysis={run.analysis} />
+          <h3>Признаки отказа</h3>
+          {failed && failed.request_count > 0 && (
+            <dl className="facts">
+              <dt>Задержка p99 на ступени {failed.index}</dt>
+              <dd>{formatNumber(failed.latency_ms.p99, 1)} мс</dd>
+              <dt>Ошибки на этой ступени</dt>
+              <dd>{formatNumber(failed.errors.rate_percent, 1)} %</dd>
+            </dl>
+          )}
+          <Reasons analysis={run.analysis} />
+          {run.ml_diagnosis && <MlDiagnosisPanel diagnosis={run.ml_diagnosis} />}
+        </div>
+      </details>
+      {telemetry && telemetry.status !== 'disabled' && (
+        <details onToggle={(event) => setTelemetryOpen(event.currentTarget.open)}>
+          <summary>
+            <span>Телеметрия цели</span>
+            <span className="hint">Снимков: {formatNumber(telemetry.snapshots.length)}</span>
+          </summary>
+          {telemetryOpen && <TelemetryPanel run={run} />}
+        </details>
+      )}
+      <details>
+        <summary>
+          <span>Параметры прогона</span>
+          <span className="hint">Ступени: {run.steps.length} из {run.scenario.steps.length}</span>
+        </summary>
+        <RunFacts run={run} />
+      </details>
     </section>
   )
 }
