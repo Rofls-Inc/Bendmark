@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "split": "test",
+  "configuration": "abstock-3-6-9",
+  "label": "healthy",
+  "path": "test/79c19338-db7d-4119-b9fc-7cf37f50fa00.json",
+  "run": {
+    "id": "79c19338-db7d-4119-b9fc-7cf37f50fa00",
+    "status": "completed",
+    "scenario": {
+      "target": {
+        "method": "GET",
+        "url": "http://abstock:8080/"
+      },
+      "steps": [
+        {
+          "target_rps": 3,
+          "duration_seconds": 3
+        },
+        {
+          "target_rps": 6,
+          "duration_seconds": 3
+        },
+        {
+          "target_rps": 9,
+          "duration_seconds": 3
+        }
+      ]
+    },
+    "steps": [
+      {
+        "request_count": 9,
+        "skipped_count": 0,
+        "duration_seconds": 3,
+        "target_rps": 3,
+        "latency_ms": {
+          "p99": 3.655
+        },
+        "errors": {
+          "count": 0
+        }
+      },
+      {
+        "request_count": 18,
+        "skipped_count": 0,
+        "duration_seconds": 3,
+        "target_rps": 6,
+        "latency_ms": {
+          "p99": 13.682
+        },
+        "errors": {
+          "count": 0
+        }
+      },
+      {
+        "request_count": 30,
+        "skipped_count": 0,
+        "duration_seconds": 3,
+        "target_rps": 9,
+        "latency_ms": {
+          "p99": 2.227
+        },
+        "errors": {
+          "count": 0
+        }
+      }
+    ],
+    "analysis": {
+      "status": "not_found",
+      "diagnosis": {
+        "cause": null,
+        "status": "no_limit"
+      }
+    }
+  }
+}

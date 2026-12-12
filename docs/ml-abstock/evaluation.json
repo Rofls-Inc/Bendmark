@@ -1,0 +1,462 @@
+{
+  "schema_version": 1,
+  "model": {
+    "method": "nearest_centroid",
+    "features": [
+      "log_peak_p99_ms",
+      "error_fraction",
+      "log_peak_queue_length",
+      "rejected_fraction"
+    ],
+    "means": [
+      6.881321859572781,
+      0.14090136054421767,
+      1.5438624997370685,
+      0.07831632653061224
+    ],
+    "scales": [
+      1.185606993488727,
+      0.15432038293468037,
+      1.5828823054803367,
+      0.13580991528743033
+    ],
+    "centroids": {
+      "healthy": [
+        -0.9400317237365154,
+        -0.9130443941670194,
+        -0.9753488900544457,
+        -0.5766613311322836
+      ],
+      "reject": [
+        -0.9401635459007064,
+        1.116922744101719,
+        -0.9753488900544457,
+        1.7299839933968506
+      ],
+      "saturation": [
+        0.4996206849705919,
+        -0.9130443941670194,
+        0.6853858827789513,
+        -0.5766613311322836
+      ],
+      "slow": [
+        1.3805745846666306,
+        0.7091660442323201,
+        1.26531189732994,
+        -0.5766613311322836
+      ]
+    }
+  },
+  "train_size": 8,
+  "test_size": 4,
+  "classifier": {
+    "correct": 4,
+    "total": 4,
+    "accuracy": 1.0,
+    "confusion": {
+      "healthy": {
+        "healthy": 1,
+        "reject": 0,
+        "saturation": 0,
+        "slow": 0,
+        "undetermined": 0
+      },
+      "reject": {
+        "healthy": 0,
+        "reject": 1,
+        "saturation": 0,
+        "slow": 0,
+        "undetermined": 0
+      },
+      "saturation": {
+        "healthy": 0,
+        "reject": 0,
+        "saturation": 1,
+        "slow": 0,
+        "undetermined": 0
+      },
+      "slow": {
+        "healthy": 0,
+        "reject": 0,
+        "saturation": 0,
+        "slow": 1,
+        "undetermined": 0
+      }
+    }
+  },
+  "rules": {
+    "correct": 1,
+    "total": 4,
+    "accuracy": 0.25,
+    "confusion": {
+      "healthy": {
+        "healthy": 1,
+        "reject": 0,
+        "saturation": 0,
+        "slow": 0,
+        "undetermined": 0
+      },
+      "reject": {
+        "healthy": 0,
+        "reject": 0,
+        "saturation": 0,
+        "slow": 0,
+        "undetermined": 1
+      },
+      "saturation": {
+        "healthy": 0,
+        "reject": 0,
+        "saturation": 0,
+        "slow": 1,
+        "undetermined": 0
+      },
+      "slow": {
+        "healthy": 0,
+        "reject": 0,
+        "saturation": 0,
+        "slow": 0,
+        "undetermined": 1
+      }
+    }
+  },
+  "classifier_only": 3,
+  "rules_only": 0,
+  "runs": [
+    {
+      "run_id": "d1a4f1fc-cfd9-44f2-b142-51c6c8316c94",
+      "configuration": "pool-2x150ms",
+      "peak_p99_ms": 152.15,
+      "label": "healthy",
+      "classifier": "healthy",
+      "rules": "healthy"
+    },
+    {
+      "run_id": "8c10ed40-9fce-4436-adf9-218c51be0431",
+      "configuration": "pool-2x150ms",
+      "peak_p99_ms": 151.943,
+      "label": "reject",
+      "classifier": "reject",
+      "rules": "undetermined"
+    },
+    {
+      "run_id": "1347476f-230c-4afb-bd80-3f48b0e6b518",
+      "configuration": "pool-2x150ms",
+      "peak_p99_ms": 1667.769,
+      "label": "saturation",
+      "classifier": "saturation",
+      "rules": "slow"
+    },
+    {
+      "run_id": "eba937eb-e257-4461-9efc-8e486c2b6e7a",
+      "configuration": "pool-2x150ms",
+      "peak_p99_ms": 5024.459,
+      "label": "slow",
+      "classifier": "slow",
+      "rules": "undetermined"
+    }
+  ],
+  "emulator_agent_only": {
+    "schema_version": 1,
+    "model": {
+      "method": "nearest_centroid",
+      "features": [
+        "log_peak_p99_ms",
+        "error_fraction"
+      ],
+      "means": [
+        6.881321859572781,
+        0.14090136054421767
+      ],
+      "scales": [
+        1.185606993488727,
+        0.15432038293468037
+      ],
+      "centroids": {
+        "healthy": [
+          -0.9400317237365154,
+          -0.9130443941670194
+        ],
+        "reject": [
+          -0.9401635459007064,
+          1.116922744101719
+        ],
+        "saturation": [
+          0.4996206849705919,
+          -0.9130443941670194
+        ],
+        "slow": [
+          1.3805745846666306,
+          0.7091660442323201
+        ]
+      }
+    },
+    "train_size": 8,
+    "test_size": 4,
+    "classifier": {
+      "correct": 4,
+      "total": 4,
+      "accuracy": 1.0,
+      "confusion": {
+        "healthy": {
+          "healthy": 1,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "reject": {
+          "healthy": 0,
+          "reject": 1,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "saturation": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 1,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "slow": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 1,
+          "undetermined": 0
+        }
+      }
+    },
+    "rules": {
+      "correct": 1,
+      "total": 4,
+      "accuracy": 0.25,
+      "confusion": {
+        "healthy": {
+          "healthy": 1,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "reject": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 1
+        },
+        "saturation": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 1,
+          "undetermined": 0
+        },
+        "slow": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 1
+        }
+      }
+    },
+    "classifier_only": 3,
+    "rules_only": 0,
+    "runs": [
+      {
+        "run_id": "d1a4f1fc-cfd9-44f2-b142-51c6c8316c94",
+        "configuration": "pool-2x150ms",
+        "peak_p99_ms": 152.15,
+        "label": "healthy",
+        "classifier": "healthy",
+        "rules": "healthy"
+      },
+      {
+        "run_id": "8c10ed40-9fce-4436-adf9-218c51be0431",
+        "configuration": "pool-2x150ms",
+        "peak_p99_ms": 151.943,
+        "label": "reject",
+        "classifier": "reject",
+        "rules": "undetermined"
+      },
+      {
+        "run_id": "1347476f-230c-4afb-bd80-3f48b0e6b518",
+        "configuration": "pool-2x150ms",
+        "peak_p99_ms": 1667.769,
+        "label": "saturation",
+        "classifier": "saturation",
+        "rules": "slow"
+      },
+      {
+        "run_id": "eba937eb-e257-4461-9efc-8e486c2b6e7a",
+        "configuration": "pool-2x150ms",
+        "peak_p99_ms": 5024.459,
+        "label": "slow",
+        "classifier": "slow",
+        "rules": "undetermined"
+      }
+    ]
+  },
+  "abstock": {
+    "schema_version": 1,
+    "model": {
+      "method": "nearest_centroid",
+      "features": [
+        "log_peak_p99_ms",
+        "error_fraction"
+      ],
+      "means": [
+        6.881321859572781,
+        0.14090136054421767
+      ],
+      "scales": [
+        1.185606993488727,
+        0.15432038293468037
+      ],
+      "centroids": {
+        "healthy": [
+          -0.9400317237365154,
+          -0.9130443941670194
+        ],
+        "reject": [
+          -0.9401635459007064,
+          1.116922744101719
+        ],
+        "saturation": [
+          0.4996206849705919,
+          -0.9130443941670194
+        ],
+        "slow": [
+          1.3805745846666306,
+          0.7091660442323201
+        ]
+      }
+    },
+    "train_size": 8,
+    "test_size": 6,
+    "classifier": {
+      "correct": 3,
+      "total": 6,
+      "accuracy": 0.5,
+      "confusion": {
+        "healthy": {
+          "healthy": 3,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "reject": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "saturation": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "slow": {
+          "healthy": 1,
+          "reject": 0,
+          "saturation": 2,
+          "slow": 0,
+          "undetermined": 0
+        }
+      }
+    },
+    "rules": {
+      "correct": 3,
+      "total": 6,
+      "accuracy": 0.5,
+      "confusion": {
+        "healthy": {
+          "healthy": 3,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "reject": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "saturation": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 0
+        },
+        "slow": {
+          "healthy": 0,
+          "reject": 0,
+          "saturation": 0,
+          "slow": 0,
+          "undetermined": 3
+        }
+      }
+    },
+    "classifier_only": 0,
+    "rules_only": 0,
+    "runs": [
+      {
+        "run_id": "79c19338-db7d-4119-b9fc-7cf37f50fa00",
+        "configuration": "abstock-3-6-9",
+        "peak_p99_ms": 13.682,
+        "label": "healthy",
+        "classifier": "healthy",
+        "rules": "healthy"
+      },
+      {
+        "run_id": "7e1aef78-f0e7-4c59-8e7d-fd83f7236991",
+        "configuration": "abstock-3-6-9",
+        "peak_p99_ms": 702.327,
+        "label": "slow",
+        "classifier": "healthy",
+        "rules": "undetermined"
+      },
+      {
+        "run_id": "080e7037-69ae-420b-b21c-d252f5ccbaac",
+        "configuration": "abstock-6-12-18",
+        "peak_p99_ms": 1274.756,
+        "label": "slow",
+        "classifier": "saturation",
+        "rules": "undetermined"
+      },
+      {
+        "run_id": "57b64b66-cf0a-4dd0-a074-0994369d9cf1",
+        "configuration": "abstock-6-12-18",
+        "peak_p99_ms": 2.664,
+        "label": "healthy",
+        "classifier": "healthy",
+        "rules": "healthy"
+      },
+      {
+        "run_id": "ae8331a6-c2d1-4290-9c9b-5718e64e0fa0",
+        "configuration": "abstock-10-20-30",
+        "peak_p99_ms": 3.148,
+        "label": "healthy",
+        "classifier": "healthy",
+        "rules": "healthy"
+      },
+      {
+        "run_id": "5486fb01-6a27-420d-9283-1d0fb9087e73",
+        "configuration": "abstock-10-20-30",
+        "peak_p99_ms": 1315.488,
+        "label": "slow",
+        "classifier": "saturation",
+        "rules": "undetermined"
+      }
+    ]
+  }
+}
