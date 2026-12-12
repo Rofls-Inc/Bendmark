@@ -267,14 +267,15 @@
   --series-target: var(--desktop-target);
   --chart-grid: var(--desktop-grid);
   --r-lg: 12px;
+  --desktop-page-max: 1440px;
   --desktop-inset: clamp(20px, 2.4vw, 32px);
-  max-width: 1440px;
+  max-width: var(--desktop-page-max);
   margin-inline: auto;
   padding: 0 var(--desktop-inset) var(--s-8);
 }
 
 .desktop-layout[data-sidebar-collapsed] .desktop-page {
-  max-width: 1608px;
+  --desktop-page-max: 1608px;
 }
 
 :root[data-theme='light'] .desktop-page .recharts-surface:focus:not(:focus-visible) {
@@ -292,6 +293,17 @@
   padding: var(--s-2) var(--desktop-inset);
   border-bottom: 1px solid var(--desktop-line);
   background: var(--desktop-sidebar);
+}
+
+main:has(> .desktop-report) {
+  container-type: inline-size;
+}
+
+.desktop-report .report-toolbar {
+  align-self: center;
+  inline-size: 100cqi;
+  margin-inline: 0;
+  padding-inline: calc(var(--desktop-inset) + max(0px, (100cqi - var(--desktop-page-max)) / 2));
 }
 
 .desktop-title {
@@ -385,6 +397,13 @@
   gap: var(--s-5);
 }
 
+.report-limit-with-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--s-4);
+}
+
 .report-limit-heading,
 .report-limit-details {
   display: grid;
@@ -457,11 +476,17 @@
   font-weight: 400;
 }
 
-.report-limit > .report-limit-note {
-  margin: 0;
+.report-limit-heading > .report-limit-note {
+  margin: var(--s-1) 0 0;
 }
 
-.report-limit-details .limit-evidence {
+.report-limit-actions {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.report-limit-actions :is(.limit-evidence, .report-explain-button) {
+  width: 100%;
   height: 32px;
   padding-inline: var(--s-3);
   color: var(--accent);

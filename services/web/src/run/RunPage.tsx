@@ -307,7 +307,6 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
                 <summary aria-label="Ещё действия" title="Ещё действия">⋯</summary>
                 <div className="report-actions-popover">
                   {download}
-                  {canExplain && <div ref={setExplanationAction} />}
                 </div>
               </details>
             )}
@@ -330,7 +329,8 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
         </p>
       )}
 
-      <LimitCard run={run} failed={failed} desktop={desktop} />
+      <LimitCard run={run} failed={failed} desktop={desktop}
+        explanationRef={desktop && canExplain ? setExplanationAction : undefined} />
       <ExperimentResult run={run} />
 
       {skipped !== null && <SkippedNote step={skipped} />}
@@ -389,7 +389,10 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
 }
 
 // Главный вывод отчёта: предел или почему его нет, и что было на ступени отказа
-function LimitCard({ run, failed, desktop }: { run: Run; failed?: Run['steps'][number]; desktop: boolean }) {
+function LimitCard({ run, failed, desktop, explanationRef }: {
+  run: Run; failed?: Run['steps'][number]; desktop: boolean
+  explanationRef?: (element: HTMLDivElement | null) => void
+}) {
   const head = headline(run)
   const confirmed = run.analysis?.limit_confirmed
   const emptyValue = head.kind === 'pending' ? 'Ищем предел…'
@@ -401,9 +404,10 @@ function LimitCard({ run, failed, desktop }: { run: Run; failed?: Run['steps'][n
       : failed && confirmed === false ? 'Оценка предела' : 'Предел'
     const measured = failed && failed.request_count > 0
     const slow = measured && failed.latency_ms.p99 > P99_THRESHOLD_MS
+    const layout = failed ? ' report-limit-with-failure' : explanationRef ? ' report-limit-with-action' : ''
 
     return (
-      <section className={`panel report-limit${failed ? ' report-limit-with-failure' : ''}`} aria-label="Предел">
+      <section className={`panel report-limit${layout}`} aria-label="Предел">
         <div className="report-limit-heading">
           <h2>{title}</h2>
           <p className="report-limit-value">
@@ -411,6 +415,7 @@ function LimitCard({ run, failed, desktop }: { run: Run; failed?: Run['steps'][n
           </p>
           {failed && confirmed === false && <span className="limit-warning">Не подтверждена</span>}
           {failed && confirmed === true && <span className="limit-confirmed">Отказ подтверждён</span>}
+          {!failed && <p className="report-limit-note">{head.caption}</p>}
         </div>
         {failed ? (
           <div className="report-limit-details">
@@ -431,17 +436,20 @@ function LimitCard({ run, failed, desktop }: { run: Run; failed?: Run['steps'][n
                 <dd>{measured ? `${formatNumber(failed.errors.rate_percent, 1)} %` : '—'}</dd>
               </div>
             </dl>
-            <a className="button limit-evidence" href="#report-diagnosis" onClick={(event) => {
-              const details = document.getElementById('report-diagnosis')
-              if (details instanceof HTMLDetailsElement) {
-                event.preventDefault()
-                details.open = true
-                details.querySelector('summary')?.focus({ preventScroll: true })
-                details.scrollIntoView({ block: 'start' })
-              }
-            }}>Диагноз и признаки <span aria-hidden="true">↓</span></a>
+            <div className="report-limit-actions">
+              <a className="button limit-evidence" href="#report-diagnosis" onClick={(event) => {
+                const details = document.getElementById('report-diagnosis')
+                if (details instanceof HTMLDetailsElement) {
+                  event.preventDefault()
+                  details.open = true
+                  details.querySelector('summary')?.focus({ preventScroll: true })
+                  details.scrollIntoView({ block: 'start' })
+                }
+              }}>Диагноз и признаки <span aria-hidden="true">↓</span></a>
+              {explanationRef && <div ref={explanationRef} />}
+            </div>
           </div>
-        ) : <p className="report-limit-note">{head.caption}</p>}
+        ) : explanationRef && <div className="report-limit-actions" ref={explanationRef} />}
       </section>
     )
   }
