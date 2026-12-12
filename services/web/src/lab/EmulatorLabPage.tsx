@@ -233,6 +233,7 @@ function EmulatorForm({ initial, desktop }: { initial: EmulatorConfiguration; de
             </button>
             <button type="button" disabled={changed || pending !== null}
               onClick={() => navigate('/', { state: { scenario } })}>Настроить нагрузку</button>
+            <button type="button" disabled={pending !== null} onClick={() => navigate('/lab/map')}>Карта нагрузки</button>
           </div>
         </section>
       </div>
