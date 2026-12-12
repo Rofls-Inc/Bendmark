@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { getRun, listRuns } from '../api/client'
 import type { Run, RunList, RunSummary } from '../api/types'
 import { Field } from '../components/Field'
@@ -13,7 +13,7 @@ type Compared = { beforeId: string; afterId: string } & (
 
 const pageSize = 50
 
-export function ComparePage() {
+export function ComparePage({ desktop = false }: { desktop?: boolean }) {
   const [params, setParams] = useSearchParams()
   const beforeId = params.get('before') ?? ''
   const afterId = params.get('after') ?? ''
@@ -88,19 +88,20 @@ export function ComparePage() {
   const baseline = current?.kind === 'ready' ? current.before : undefined
   const changed = current?.kind === 'ready' ? current.after : undefined
   return (
-    <div className="page">
-      <header className="page-header">
-        <div><h1>Сравнение прогонов</h1></div>
+    <div className={desktop ? 'page desktop-page desktop-compare' : 'page'}>
+      <header className={desktop ? 'desktop-toolbar' : 'page-header'}>
+        {desktop ? <h1 className="desktop-title">Сравнение прогонов</h1> : <div><h1>Сравнение прогонов</h1></div>}
         {distinct && <div className="actions">
           <button type="button" onClick={() => setParams({ before: afterId, after: beforeId })}>Поменять местами</button>
         </div>}
       </header>
       <section className="panel" aria-label="Выбор прогонов">
+        {desktop && <div className="panel-head compare-panel-head"><h2>До и после</h2></div>}
         <div className="grid even">
           <RunSelect label="До" runs={completed} selected={beforeId} other={afterId}
-            fallback={baseline} onChange={(value) => select('before', value)} />
+            fallback={baseline} desktop={desktop} onChange={(value) => select('before', value)} />
           <RunSelect label="После" runs={completed} selected={afterId} other={beforeId}
-            fallback={changed} onChange={(value) => select('after', value)} />
+            fallback={changed} desktop={desktop} onChange={(value) => select('after', value)} />
         </div>
         {listError && <p className="alert" role="alert">{listError}</p>}
         {!page && (listError
@@ -121,21 +122,23 @@ export function ComparePage() {
           setPairAttempt((attempt) => attempt + 1)
         }}>Повторить</button>
       </State>}
-      {baseline && changed && <Comparison key={`${beforeId}/${afterId}`} before={baseline} after={changed} />}
+      {baseline && changed && <Comparison key={`${beforeId}/${afterId}`} before={baseline} after={changed}
+        desktop={desktop} />}
       {!distinct && <State kind="empty" title="Выбери два разных завершённых прогона" />}
     </div>
   )
 }
 
-function RunSelect({ label, runs, selected, other, fallback, onChange }: {
+function RunSelect({ label, runs, selected, other, fallback, desktop, onChange }: {
   label: string
   runs: RunSummary[]
   selected: string
   other: string
   fallback?: Run
+  desktop: boolean
   onChange: (value: string) => void
 }) {
-  return (
+  const field = (
     <Field label={label}>
       <select value={selected} onChange={(event) => onChange(event.target.value)}>
         <option value="">Выбери прогон</option>
@@ -151,6 +154,15 @@ function RunSelect({ label, runs, selected, other, fallback, onChange }: {
       </select>
     </Field>
   )
+
+  return desktop ? (
+    <div className="compare-run-choice">
+      {field}
+      {fallback && (
+        <Link to={`/runs/${encodeURIComponent(fallback.id)}`} aria-label={`Открыть отчёт «${label}»`}>Отчёт</Link>
+      )}
+    </div>
+  ) : field
 }
 
 function errorMessage(error: unknown) {

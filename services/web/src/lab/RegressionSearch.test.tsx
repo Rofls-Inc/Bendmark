@@ -22,7 +22,7 @@ const running = {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('запускает поиск, показывает промежуточный замер, затем открывает diff и отчёты', async () => {
+it.each([false, true])('показывает промежуточный и итоговый результат поиска (desktop=%s)', async (desktop) => {
   let polls = 0
   const calls = mockFetch(({ url, method }) => {
     if (url.endsWith('/config'))
@@ -43,7 +43,7 @@ it('запускает поиск, показывает промежуточны
     })
   })
 
-  render(<RegressionSearch />)
+  render(<RegressionSearch desktop={desktop} />)
   const user = userEvent.setup()
   await user.selectOptions(await screen.findByLabelText('Коммит до замедления'), commits[1])
   await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))

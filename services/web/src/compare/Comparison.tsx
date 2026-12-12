@@ -26,7 +26,7 @@ const metrics: Metric[] = [
 
 const modes = { healthy: 'Норма', reject: 'Отказы', saturation: 'Насыщение', slow: 'Замедление' }
 
-export function Comparison({ before, after }: { before: Run; after: Run }) {
+export function Comparison({ before, after, desktop = false }: { before: Run; after: Run; desktop?: boolean }) {
   const [chosenStep, setChosenStep] = useState('')
   const pairs = pairSteps(before.steps, after.steps)
   const comparable = pairs.filter((pair) => pair.valid)
@@ -37,13 +37,25 @@ export function Comparison({ before, after }: { before: Run; after: Run }) {
   const unmatched = before.steps.length + after.steps.length - 2 * pairs.length
   const differentRequest = !sameRequest(before.scenario.target, after.scenario.target)
   const differentAgents = before.agent_count != null && after.agent_count != null && before.agent_count !== after.agent_count
+  const runDetails = (
+    <div className="grid even">
+      <RunDetails label="До" run={before} showReportLink={!desktop} />
+      <RunDetails label="После" run={after} showReportLink={!desktop} />
+    </div>
+  )
+  const charts = focus && (
+    <div className="grid even compare-plots">
+      {metrics.filter((metric) => metric.key !== 'throughput').map((metric) => (
+        pairs.some((pair) => pair.valid && (metric.read(pair.before) != null || metric.read(pair.after) != null)) &&
+        <ComparisonChart key={metric.key} metric={metric} pairs={pairs} selected={focus.before.target_rps}
+          desktop={desktop} />
+      ))}
+    </div>
+  )
 
   return (
     <>
-      <div className="grid even">
-        <RunDetails label="До" run={before} />
-        <RunDetails label="После" run={after} />
-      </div>
+      {!desktop && runDetails}
       {differentRequest && <p className="note warn">Метод, URL, заголовки или тело запросов различаются. Это может объяснить разницу в результатах.</p>}
       {differentAgents && <p className="note warn">Прогоны выполнялись с разным числом агентов.</p>}
       {unmatched > 0 && <p className="note">В сравнение попали только ступени с одинаковой нагрузкой и длительностью.</p>}
@@ -52,8 +64,8 @@ export function Comparison({ before, after }: { before: Run; after: Run }) {
       )}
       {!focus && <State kind="empty" title={pairs.length ? 'Недостаточно замеров для сравнения' : 'Нет общих ступеней'} />}
       {focus && (
-        <section className="panel" aria-labelledby="compare-results-heading">
-          <div className="panel-head">
+        <section className="panel compare-results" aria-labelledby="compare-results-heading">
+          <div className="panel-head compare-panel-head">
             <h2 id="compare-results-heading">Разница на одной ступени</h2>
             <Field label="Нагрузка">
               <select value={stepKey(focus.before)} onChange={(event) => setChosenStep(event.target.value)}>
@@ -68,29 +80,33 @@ export function Comparison({ before, after }: { before: Run; after: Run }) {
           <div className="stats">
             {metrics.map((metric) => <MetricCard key={metric.key} metric={metric} pair={focus} />)}
           </div>
-          <div className="grid even">
-            {metrics.filter((metric) => metric.key !== 'throughput').map((metric) => (
-              pairs.some((pair) => pair.valid && (metric.read(pair.before) != null || metric.read(pair.after) != null)) &&
-              <ComparisonChart key={metric.key} metric={metric} pairs={pairs} selected={focus.before.target_rps} />
-            ))}
-          </div>
+          {!desktop && charts}
         </section>
       )}
+      {desktop && charts}
       {pairs.length > 0 && (
         <section className="panel" aria-labelledby="compare-steps-heading">
-          <h2 id="compare-steps-heading">Ступени · до → после</h2>
+          {desktop ? (
+            <div className="panel-head compare-panel-head">
+              <h2 id="compare-steps-heading">Общие ступени</h2>
+              <span className="hint">До → после</span>
+            </div>
+          ) : <h2 id="compare-steps-heading">Ступени · до → после</h2>}
           <div className="table-scroll">
             <table className="steps compare-steps">
               <thead>
                 <tr>
-                  <th scope="col">Нагрузка, запр/с</th>
+                  <th scope="col">Нагрузка, <span className="compare-unit">запр/с</span></th>
                   <th scope="col">Длительность, с</th>
-                  {metrics.map(({ key, label, unit }) => <th key={key} scope="col">{label}, {unit}</th>)}
+                  {metrics.map(({ key, label, unit }) => (
+                    <th key={key} scope="col">{label}, <span className="compare-unit">{unit}</span></th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {pairs.map((pair) => (
-                  <tr key={stepKey(pair.before)} className={pair === focus ? 'compare-selected' : undefined}>
+                  <tr key={stepKey(pair.before)} className={pair === focus ? 'compare-selected' : undefined}
+                    aria-current={desktop && pair === focus ? true : undefined}>
                     <td>{formatNumber(pair.before.target_rps, 3)}</td>
                     <td>{formatNumber(pair.before.duration_seconds, 2)}</td>
                     {pair.valid ? metrics.map((metric) => (
@@ -103,11 +119,17 @@ export function Comparison({ before, after }: { before: Run; after: Run }) {
           </div>
         </section>
       )}
+      {desktop && (
+        <details className="panel compare-settings">
+          <summary>Параметры обоих прогонов</summary>
+          {runDetails}
+        </details>
+      )}
     </>
   )
 }
 
-function RunDetails({ label, run }: { label: string; run: Run }) {
+function RunDetails({ label, run, showReportLink }: { label: string; run: Run; showReportLink: boolean }) {
   const { target } = run.scenario
   const emulator = run.emulator_configuration
   const settings = emulator?.settings
@@ -115,7 +137,7 @@ function RunDetails({ label, run }: { label: string; run: Run }) {
     <section className="panel">
       <div className="panel-head">
         <h2>{label}</h2>
-        <Link to={`/runs/${encodeURIComponent(run.id)}`}>Открыть отчёт</Link>
+        {showReportLink && <Link to={`/runs/${encodeURIComponent(run.id)}`}>Открыть отчёт</Link>}
       </div>
       <p className="compare-run-name">{run.scenario.name || 'Прогон'}</p>
       <p className="meta"><span>{target.method} <code>{target.url}</code></span></p>
@@ -174,30 +196,45 @@ function metricValue(metric: Metric, step: StepResult): string {
   return value == null ? '—' : formatNumber(value, metric.digits)
 }
 
-function ComparisonChart({ metric, pairs, selected }: { metric: Metric; pairs: StepPair[]; selected: number }) {
+function ComparisonChart({ metric, pairs, selected, desktop }: {
+  metric: Metric; pairs: StepPair[]; selected: number; desktop: boolean
+}) {
   const points = pairs.map(({ before, after, valid }) => ({
     load: before.target_rps,
     before: valid ? metric.read(before) ?? null : null,
     after: valid ? metric.read(after) ?? null : null,
   }))
   return (
-    <section className="compare-plot">
-      <h3>{metric.label}, {metric.unit}</h3>
+    <section className={desktop ? `panel compare-plot compare-plot-${metric.key}` : 'compare-plot'}>
+      {desktop ? (
+        <div className="panel-head compare-panel-head">
+          <h3>{metric.label}</h3>
+          <span className="hint">{metric.unit}</span>
+        </div>
+      ) : <h3>{metric.label}, {metric.unit}</h3>}
       <ResponsiveContainer width="100%" height={215}>
         <LineChart data={points} syncId="run-comparison" margin={{ top: 10, right: 12, bottom: 4, left: 0 }}>
           <CartesianGrid {...gridProps} />
-          <XAxis dataKey="load" tickFormatter={(value: number) => formatNumber(value, 3)} {...axisProps} />
+          <XAxis dataKey="load" tickFormatter={(value: number) => formatNumber(value, 3)}
+            padding={desktop ? { left: 8, right: 8 } : undefined} {...axisProps} />
           <YAxis width={48} domain={[0, 'auto']} tickFormatter={(value: number) => formatNumber(value, 1)} {...axisProps} />
           <Tooltip {...tooltipProps} labelFormatter={(value) => `Нагрузка ${formatNumber(Number(value), 3)} запр/с`}
             formatter={(value) => `${formatNumber(Number(value), metric.digits)} ${metric.unit}`} />
-          <Legend {...legendProps} />
-          <ReferenceLine x={selected} stroke="var(--line-3)" strokeDasharray="3 3" />
-          <Line dataKey="before" name="До" stroke="var(--series-p99)" strokeWidth={2}
+          {!desktop && <Legend {...legendProps} />}
+          <ReferenceLine x={selected} stroke={desktop ? 'var(--accent)' : 'var(--line-3)'} strokeDasharray="3 3" />
+          <Line dataKey="before" name="До" stroke={desktop ? 'var(--compare-series)' : 'var(--series-p99)'} strokeWidth={2}
             strokeDasharray="5 3" dot={{ r: 2 }} isAnimationActive={false} />
-          <Line dataKey="after" name="После" stroke="var(--series-throughput)" strokeWidth={2}
+          <Line dataKey="after" name="После" stroke={desktop ? 'var(--compare-series)' : 'var(--series-throughput)'} strokeWidth={2}
             dot={{ r: 2 }} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
+      {desktop && (
+        <div className="hint compare-plot-key">
+          <span className="compare-key-before">До</span>
+          <span className="compare-key-after">После</span>
+          <span className="compare-key-load">Нагрузка, запр/с</span>
+        </div>
+      )}
     </section>
   )
 }

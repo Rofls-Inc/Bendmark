@@ -20,7 +20,7 @@ type LoadState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; configuration: EmulatorConfiguration }
 
-export function EmulatorLabPage() {
+export function EmulatorLabPage({ desktop = false }: { desktop?: boolean }) {
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
 
@@ -40,9 +40,11 @@ export function EmulatorLabPage() {
   }, [attempt])
 
   return (
-    <div className="page">
-      <header className="page-header"><div><h1>Лаборатория</h1></div></header>
-      {state.kind === 'ready' ? <EmulatorForm initial={state.configuration} />
+    <div className={desktop ? 'page desktop-page desktop-lab' : 'page'}>
+      <header className={desktop ? 'desktop-toolbar' : 'page-header'}>
+        {desktop ? <h1 className="desktop-title">Лаборатория</h1> : <div><h1>Лаборатория</h1></div>}
+      </header>
+      {state.kind === 'ready' ? <EmulatorForm initial={state.configuration} desktop={desktop} />
         : state.kind === 'loading' ? <State kind="loading" title="Загружаем настройки эмулятора…" />
           : <State kind="error" title="Не удалось подключиться к эмулятору">
             <p className="muted">{state.message}</p>
@@ -51,12 +53,12 @@ export function EmulatorLabPage() {
               setAttempt((value) => value + 1)
             }}>Повторить</button>
           </State>}
-      <RegressionSearch />
+      <RegressionSearch desktop={desktop} />
     </div>
   )
 }
 
-function EmulatorForm({ initial }: { initial: EmulatorConfiguration }) {
+function EmulatorForm({ initial, desktop }: { initial: EmulatorConfiguration; desktop: boolean }) {
   const navigate = useNavigate()
   const [configuration, setConfiguration] = useState(initial)
   const [draft, setDraft] = useState(initial.settings)
@@ -67,7 +69,8 @@ function EmulatorForm({ initial }: { initial: EmulatorConfiguration }) {
     const field = key as keyof EmulatorSettings
     return draft[field] !== configuration.settings[field]
   })
-  const mode = modes.find((option) => option.value === configuration.settings.mode)!
+  const { settings } = configuration
+  const mode = modes.find((option) => option.value === settings.mode)!
   const scenario = demoScenario(configuration)
   const invalidCounts = [draft.workers, draft.queue_size].some((n) => !Number.isSafeInteger(n) || n < 1)
 
@@ -113,10 +116,12 @@ function EmulatorForm({ initial }: { initial: EmulatorConfiguration }) {
   return (
     <>
       {error && <p className="alert" role="alert">{error}</p>}
-      <div className="grid">
+      <div className="grid lab-grid">
         <form className="panel" onSubmit={apply}>
           <div className="panel-section">
-            <h2>Эмулятор</h2>
+            {desktop ? (
+              <div className="panel-head lab-panel-head"><h2>Настройки эмулятора</h2></div>
+            ) : <h2>Эмулятор</h2>}
             <fieldset className="lab-modes" disabled={pending !== null}>
               <legend className="label">Режим</legend>
               {modes.map(({ value, name, description }) => (
@@ -137,7 +142,7 @@ function EmulatorForm({ initial }: { initial: EmulatorConfiguration }) {
             </fieldset>
           </div>
           <div className="panel-section">
-            <div className="row">
+            <div className="row lab-parameters">
               <Field label="Время обработки" hint="Например, 250ms">
                 <input required value={draft.service_time} disabled={pending !== null}
                   onChange={(event) => set('service_time', event.target.value)} />
@@ -183,17 +188,35 @@ function EmulatorForm({ initial }: { initial: EmulatorConfiguration }) {
                 {pending === 'saving' ? 'Применяем…' : 'Применить настройки'}
               </button>
               {saved && <span className="lab-saved" role="status">Настройки применены</span>}
+              {desktop && changed && !pending && <span className="warning-text">Есть неприменённые изменения</span>}
             </div>
           </div>
         </form>
 
-        <section className="panel">
-          <h2>Пробный прогон</h2>
+        <section className="panel lab-preview">
+          {desktop ? (
+            <div className="panel-head lab-panel-head">
+              <h2>Пробный прогон</h2>
+              <span className="hint">Режим: {mode.name}</span>
+            </div>
+          ) : <h2>Пробный прогон</h2>}
           <dl className="facts">
-            <dt>Активный режим</dt>
-            <dd>{mode.name}</dd>
-            <dt>Цель</dt>
-            <dd className="lab-url">{configuration.target_url}</dd>
+            {!desktop && <><dt>Активный режим</dt><dd>{mode.name}</dd></>}
+            {desktop ? (
+              <div className="lab-preview-target">
+                <dt>Цель</dt>
+                <dd className="lab-url">{configuration.target_url}</dd>
+              </div>
+            ) : <><dt>Цель</dt><dd className="lab-url">{configuration.target_url}</dd></>}
+            {desktop && <>
+              <dt>Время обработки</dt>
+              <dd>{settings.service_time}</dd>
+              {settings.mode !== 'healthy' && <><dt>Обработчики</dt><dd>{formatNumber(settings.workers)}</dd></>}
+              {(settings.mode === 'saturation' || settings.mode === 'slow') && (
+                <><dt>Размер очереди</dt><dd>{formatNumber(settings.queue_size)}</dd></>
+              )}
+              {settings.mode === 'slow' && <><dt>Дополнительная задержка</dt><dd>{settings.slow_delay}</dd></>}
+            </>}
             {configuration.capacity_rps > 0 && <>
               <dt>Расчётная ёмкость пула</dt>
               <dd>≈ {formatNumber(configuration.capacity_rps, 2)} запр/с</dd>
@@ -203,8 +226,10 @@ function EmulatorForm({ initial }: { initial: EmulatorConfiguration }) {
             <dt>Длительность ступени</dt>
             <dd>{scenario.steps[0].duration_seconds} с</dd>
           </dl>
-          {changed && <p className="hint">Примени изменения, чтобы запустить прогон с новыми настройками.</p>}
-          <div className="actions">
+          {changed && <p className={desktop ? 'warning-text lab-preview-message' : 'hint'}>
+            Примени изменения, чтобы запустить прогон с новыми настройками.
+          </p>}
+          <div className="actions lab-preview-actions">
             <button className="primary" type="button" disabled={changed || pending !== null} onClick={start}>
               {pending === 'starting' ? 'Запускаем…' : 'Запустить пример'}
             </button>

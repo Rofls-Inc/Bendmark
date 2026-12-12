@@ -4,6 +4,8 @@ import { P99_THRESHOLD_MS, formatNumber, hasVerdicts, stepVerdict, type StepVerd
 interface Props {
   steps: StepResult[]
   analysis?: Analysis | null
+  fullStepLabel?: boolean
+  selectedStepIndex?: number
   // Ступень, которая идёт сейчас: строка-заглушка под таблицей
   runningStep?: { index: number; targetRps: number } | null
 }
@@ -16,7 +18,7 @@ const verdictLabel: Record<StepVerdict, string> = {
   'not-analyzed': 'не анализ.',
 }
 
-export function StepsTable({ steps, analysis = null, runningStep }: Props) {
+export function StepsTable({ steps, analysis = null, runningStep, fullStepLabel, selectedStepIndex }: Props) {
   const sorted = [...steps].sort((a, b) => a.index - b.index)
   const withVerdicts = hasVerdicts(analysis)
   // Колонка пропусков нужна, только если агент хоть раз не успевал
@@ -30,7 +32,7 @@ export function StepsTable({ steps, analysis = null, runningStep }: Props) {
       <table className="steps">
         <thead>
           <tr>
-            <th>Ступ.</th>
+            <th>{fullStepLabel ? 'Ступень' : 'Ступ.'}</th>
             <th>Нагрузка</th>
             <th>Пропускная</th>
             {showSuccessful && <th title="Успешные ответы до конца ступени в секунду">Успехи в окне, RPS</th>}
@@ -45,8 +47,10 @@ export function StepsTable({ steps, analysis = null, runningStep }: Props) {
         <tbody>
           {sorted.map((s) => {
             const verdict = stepVerdict(s, analysis)
+            const selected = s.index === selectedStepIndex
             return (
-              <tr key={s.index} className={verdict ? `verdict-${verdict}` : undefined}>
+              <tr key={s.index} aria-current={selected || undefined}
+                className={[verdict && `verdict-${verdict}`, selected && 'report-step-selected'].filter(Boolean).join(' ')}>
                 <td>{s.index}</td>
                 <td>{formatNumber(s.target_rps)}</td>
                 <td>{formatNumber(s.throughput_rps, 1)}</td>

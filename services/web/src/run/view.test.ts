@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Analysis, Run, StepResult } from '../api/types'
-import { demoRun, demoRuns } from '../demo/demoRun'
+import { limitFoundRun } from '../test/limitFoundRun'
 import {
   clampToAxis,
   currentStep,
@@ -52,7 +52,7 @@ describe('toChartPoints', () => {
   })
 
   it('демо-прогон даёт точку на каждую ступень', () => {
-    const points = toChartPoints(demoRun.steps)
+    const points = toChartPoints(limitFoundRun.steps)
     expect(points).toHaveLength(7)
     expect(points.at(-1)).toEqual({ target: 400, throughput: 341, p99: 812 })
   })
@@ -95,10 +95,10 @@ describe('stepVerdict', () => {
 })
 
 describe('headline', () => {
-  const run = (value: Analysis | null, overrides: Partial<Run> = {}): Run => ({ ...demoRun, analysis: value, ...overrides })
+  const run = (value: Analysis | null, overrides: Partial<Run> = {}): Run => ({ ...limitFoundRun, analysis: value, ...overrides })
 
   it('предел из демо-прогона 350 запр/с с предупреждением о подтверждении', () => {
-    expect(headline(demoRun)).toEqual({
+    expect(headline(limitFoundRun)).toEqual({
       kind: 'limit',
       value: 350,
       caption: expect.stringContaining('предел не подтверждён'),
@@ -136,7 +136,7 @@ describe('headline', () => {
 })
 
 describe('needsPolling', () => {
-  const run = (status: Run['status'], value: Analysis | null): Run => ({ ...demoRun, status, analysis: value })
+  const run = (status: Run['status'], value: Analysis | null): Run => ({ ...limitFoundRun, status, analysis: value })
 
   it('опрашивает, пока прогон идёт', () => {
     expect(needsPolling(run('created', null))).toBe(true)
@@ -158,14 +158,14 @@ describe('needsPolling', () => {
 
 describe('currentStep', () => {
   it('следующая после пришедших, но не больше числа ступеней', () => {
-    const running = (steps: StepResult[]): Run => ({ ...demoRun, status: 'running', steps })
+    const running = (steps: StepResult[]): Run => ({ ...limitFoundRun, status: 'running', steps })
     expect(currentStep(running([]))).toBe(1)
     expect(currentStep(running([step(1), step(2)]))).toBe(3)
-    expect(currentStep(running(demoRun.steps))).toBe(7)
+    expect(currentStep(running(limitFoundRun.steps))).toBe(7)
   })
 
   it('не идёт, если прогон не в running', () => {
-    expect(currentStep(demoRun)).toBeNull()
+    expect(currentStep(limitFoundRun)).toBeNull()
   })
 })
 
@@ -176,7 +176,7 @@ describe('formatDuration', () => {
 })
 
 describe('оси графика', () => {
-  const points = toChartPoints(demoRun.steps)
+  const points = toChartPoints(limitFoundRun.steps)
 
   it('ось нагрузки от нуля до круглого значения', () => {
     expect(rpsAxis(points)).toEqual({ domain: [0, 500], ticks: [0, 100, 200, 300, 400, 500] })
@@ -201,6 +201,11 @@ describe('потолок оси задержки', () => {
 
   it('десятки секунд не растягивают ось: верх как у оси для четырёх порогов', () => {
     expect(p99Axis(at(40_000))).toEqual({ domain: [0, 2500], ticks: [0, 500, 1000, 1500, 2000, 2500] })
+  })
+
+  it('полный диапазон отчёта включает фактический p99 выше прежнего потолка', () => {
+    expect(p99Axis(at(3446.99), 500, { fullRange: true }))
+      .toEqual({ domain: [0, 4000], ticks: [0, 1000, 2000, 3000, 4000] })
   })
 
   it('у границы потолка ось не прыгает: 1 950 и 2 100 мс на одной оси и обе видны честно', () => {
@@ -255,9 +260,9 @@ describe('progress', () => {
   const scenarioSteps = [100, 200, 300].map((target_rps) => ({ target_rps, duration_seconds: 10 }))
   const start = Date.parse('2026-10-09T12:00:00Z')
   const running = (steps: StepResult[] = []): Run => ({
-    ...demoRun,
+    ...limitFoundRun,
     status: 'running',
-    scenario: { ...demoRun.scenario, steps: scenarioSteps },
+    scenario: { ...limitFoundRun.scenario, steps: scenarioSteps },
     started_at: new Date(start).toISOString(),
     steps,
   })
@@ -285,12 +290,24 @@ describe('progress', () => {
 
 describe('headline по статусу', () => {
   it('сбой: предел не посчитан, даже если analyzer что-то вернул', () => {
-    expect(headline({ ...demoRun, status: 'failed' })).toMatchObject({ kind: 'none', value: null })
+    expect(headline({ ...limitFoundRun, status: 'failed' })).toMatchObject({ kind: 'none', value: null })
   })
 
   it('остановленный до первой полной ступени и с нижней оценкой', () => {
-    expect(headline({ ...demoRun, status: 'aborted', steps: [], analysis: null }).caption).toContain('полной ступени')
-    const aborted = demoRuns['demo-aborted']()
+    expect(headline({ ...limitFoundRun, status: 'aborted', steps: [], analysis: null }).caption).toContain('полной ступени')
+    const aborted: Run = {
+      ...limitFoundRun,
+      status: 'aborted',
+      steps: limitFoundRun.steps.slice(0, 3),
+      analysis: {
+        status: 'not_found',
+        limit_rps: 200,
+        failed_step_index: null,
+        reasons: [],
+        analyzed_steps: 3,
+        message: 'Прогон остановлен. Предел не ниже 200 запр/с',
+      },
+    }
     expect(headline(aborted)).toMatchObject({ kind: 'lower-bound', value: 200 })
     expect(headline(aborted).caption).toContain('остановлен')
   })

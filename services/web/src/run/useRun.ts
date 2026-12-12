@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, getRun } from '../api/client'
 import type { Run, RunStatus } from '../api/types'
-import { demoRuns, isDemoRun } from '../demo/demoRun'
 import { recentStatus, refreshRecent } from './recent'
 import { needsPolling } from './view'
 
@@ -20,8 +19,6 @@ export function useRun(id: string): { state: RunState; applyRun: (run: Run) => v
   const [state, setState] = useState<{ id: string; value: RunState }>({ id, value: { kind: 'loading' } })
   // Меняется, когда нужно перезапустить опрос после applyRun
   const [generation, setGeneration] = useState(0)
-  // Демо собирается один раз на id: у живого демо время старта считается от момента открытия
-  const demo = useMemo(() => (isDemoRun(id) ? demoRuns[id]() : null), [id])
   // Последний статус, который видела страница: при смене обновляем «Недавние»
   const seen = useRef<{ id: string; status: RunStatus } | null>(null)
 
@@ -35,9 +32,6 @@ export function useRun(id: string): { state: RunState; applyRun: (run: Run) => v
   }, [])
 
   useEffect(() => {
-    if (isDemoRun(id))
-      return
-
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -80,8 +74,6 @@ export function useRun(id: string): { state: RunState; applyRun: (run: Run) => v
     setGeneration((g) => g + 1)
   }, [id, track])
 
-  if (demo)
-    return { state: { kind: 'ready', run: demo, offline: false }, applyRun }
   // Пока не пришёл ответ для нового id, не показываем прогон от прошлого
   return { state: state.id === id ? state.value : { kind: 'loading' }, applyRun }
 }

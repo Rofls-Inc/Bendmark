@@ -72,4 +72,30 @@ describe('боковая панель «Недавние»', () => {
     await userEvent.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'Меню' }).getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('сохраняет свёрнутое десктопное меню при смене темы', async () => {
+    mockFetch(() => json(200, { runs: [], next_before: null }))
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media === '(min-width: 1101px)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const savedTheme = localStorage.getItem('bendmark.theme')
+    localStorage.setItem('bendmark.theme', 'dark')
+    try {
+      renderApp()
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Свернуть меню' }))
+      await user.click(screen.getByRole('radio', { name: 'Светлая' }))
+
+      expect(document.documentElement.dataset.theme).toBe('light')
+      expect(screen.getByRole('button', { name: 'Развернуть меню' }).getAttribute('aria-expanded')).toBe('false')
+      expect(screen.getByRole('heading', { name: 'Новый прогон' })).toBeTruthy()
+    } finally {
+      if (savedTheme === null)
+        localStorage.removeItem('bendmark.theme')
+      else
+        localStorage.setItem('bendmark.theme', savedTheme)
+    }
+  })
 })

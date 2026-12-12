@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
 import { explainRun, startExperiment } from '../api/client'
 import type { EmulatorExperimentPlan, RunExplanation } from '../api/types'
@@ -18,7 +19,7 @@ const metricLabels: Record<RunExplanation['facts'][number]['metric'], { label: s
   error_rate_percent: { label: 'Доля ошибок', unit: ' %' },
 }
 
-export function ExplanationPanel({ runId }: { runId: string }) {
+export function ExplanationPanel({ runId, actionHost }: { runId: string; actionHost?: HTMLElement | null }) {
   const navigate = useNavigate()
   const [state, setState] = useState<State>({ kind: 'idle' })
   const [starting, setStarting] = useState(false)
@@ -62,6 +63,20 @@ export function ExplanationPanel({ runId }: { runId: string }) {
     } finally {
       setStarting(false)
     }
+  }
+
+  if (state.kind === 'idle' && actionHost !== undefined) {
+    return actionHost && createPortal(
+      <button type="button" onClick={() => {
+        const menu = actionHost.closest('details')
+        if (menu) {
+          menu.open = false
+          menu.querySelector('summary')?.focus()
+        }
+        void generate()
+      }}>Объяснить через GPT</button>,
+      actionHost,
+    )
   }
 
   return (

@@ -18,7 +18,7 @@ const initial: EmulatorConfiguration = {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('применяет режим через API и начинает прогон с адресом эмулятора', async () => {
+it.each([false, true])('применяет режим и начинает пробный прогон (desktop=%s)', async (desktop) => {
   const calls = mockFetch((call) => {
     if (call.url === '/api/regression/config')
       return json(503, { detail: 'API поиска недоступен' })
@@ -33,7 +33,7 @@ it('применяет режим через API и начинает прого�
   render(
     <MemoryRouter initialEntries={['/lab']}>
       <Routes>
-        <Route path="/lab" element={<EmulatorLabPage />} />
+        <Route path="/lab" element={<EmulatorLabPage desktop={desktop} />} />
         <Route path="/runs/:id" element={<RunPath />} />
       </Routes>
     </MemoryRouter>,
@@ -42,8 +42,16 @@ it('применяет режим через API и начинает прого�
   await user.click(await screen.findByRole('radio', { name: /Насыщение/ }))
   const launch = screen.getByRole('button', { name: 'Запустить пример' }) as HTMLButtonElement
   expect(launch.disabled).toBe(true)
+  if (desktop) {
+    expect(screen.getByText('Режим: Норма')).toBeTruthy()
+    expect(screen.getByText('Есть неприменённые изменения')).toBeTruthy()
+  }
   await user.click(screen.getByRole('button', { name: 'Применить настройки' }))
   expect(await screen.findByText('Настройки применены')).toBeTruthy()
+  if (desktop) {
+    expect(screen.getByText('Режим: Насыщение')).toBeTruthy()
+    expect(screen.queryByText('Есть неприменённые изменения')).toBeNull()
+  }
   expect(screen.getByText('6 · 9 · 12 · 15 · 18')).toBeTruthy()
   const update = calls.find((call) => call.method === 'PUT')
   expect(update).toMatchObject({ url: '/api/emulator/config', body: { mode: 'saturation', service_time: '250ms' } })
