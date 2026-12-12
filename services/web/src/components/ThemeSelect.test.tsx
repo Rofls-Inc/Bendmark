@@ -40,6 +40,7 @@ it('по умолчанию следит за темой системы', () => 
 it.each([
   ['light', true],
   ['dark', false],
+  ['new-year', false],
 ] as const)('восстанавливает сохранённую тему %s', (saved, systemDark) => {
   localStorage.setItem('bendmark.theme', saved)
   mockSystemTheme(systemDark)
@@ -69,6 +70,13 @@ it('сохраняет выбор и следит за системой толь
   expect(localStorage.getItem('bendmark.theme')).toBe('dark')
   changeSystemTheme(false)
   expectTheme('dark', 'dark')
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Новогодняя' }))
+  expectTheme('new-year', 'new-year')
+  expect(localStorage.getItem('bendmark.theme')).toBe('new-year')
+  changeSystemTheme(true)
+  changeSystemTheme(false)
+  expectTheme('new-year', 'new-year')
 
   await userEvent.click(screen.getByRole('radio', { name: 'Системная' }))
   expectTheme('system', 'light')

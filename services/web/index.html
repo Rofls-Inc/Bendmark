@@ -14,7 +14,9 @@
         }
         const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
         document.documentElement.dataset.theme =
-          preference === 'light' || preference === 'dark' ? preference : dark ? 'dark' : 'light'
+          preference === 'light' || preference === 'dark' || preference === 'new-year'
+            ? preference
+            : dark ? 'dark' : 'light'
       })()
     </script>
     <title>Bendmark</title>

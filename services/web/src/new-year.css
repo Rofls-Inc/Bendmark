@@ -1,0 +1,171 @@
+:root[data-theme='new-year'] {
+  --bg-sunken: #06110e;
+  --bg: #091a15;
+  --surface: #10271f;
+  --surface-2: #19382d;
+  --surface-3: #204436;
+  --gold: #e8c477;
+  --accent-soft: #214b38;
+  --accent-line: #927948;
+}
+
+:root[data-theme='new-year'] .desktop-layout {
+  --desktop-bg: var(--bg);
+  --desktop-sidebar: #0c211a;
+  --desktop-menu: var(--bg-sunken);
+  --desktop-panel: var(--surface);
+  --desktop-control: var(--surface-2);
+  --desktop-hover: var(--surface-3);
+  --desktop-text: var(--text-1);
+  --desktop-muted: var(--text-2);
+  --desktop-subtle-text: var(--text-3);
+  --desktop-line: #284638;
+  --desktop-control-line: #416351;
+  --desktop-selected: var(--accent-soft);
+  --desktop-grid: #233e32;
+}
+
+:root[data-theme='new-year'] .layout {
+  --text-1: #f2f5ef;
+  --text-2: #aabdb3;
+  --text-3: #99afa4;
+  color: var(--text-2);
+  --original-accent: var(--desktop-accent, var(--accent));
+  isolation: isolate;
+  background: radial-gradient(ellipse at top right, #12382b, transparent 65%), var(--bg);
+}
+
+:root[data-theme='new-year'] :is(.sidebar, .page) {
+  --accent: var(--gold);
+  --accent-strong: #f5dca6;
+  --accent-ink: var(--bg-sunken);
+}
+
+:root[data-theme='new-year'] .sidebar {
+  --desktop-accent: var(--gold);
+}
+
+:root[data-theme='new-year'] .desktop-layout .sidebar {
+  --snowbank-inset: 9px;
+  padding-inline: var(--snowbank-inset);
+  padding-bottom: 0;
+}
+
+:root[data-theme='new-year'] .desktop-layout .sidebar-nav::after {
+  content: '';
+  flex: 0 0 20px;
+  margin: calc(6px - var(--s-5)) calc(-1 * var(--snowbank-inset)) 0;
+  pointer-events: none;
+  clip-path: polygon(
+    0 40%, 4% 30%, 8% 12%, 12% 9%, 17% 16%, 23% 38%, 30% 46%,
+    37% 62%, 44% 64%, 51% 58%, 57% 47%, 65% 52%, 72% 45%, 78% 28%,
+    84% 17%, 89% 19%, 95% 35%, 100% 44%, 100% 100%, 0 100%
+  );
+  background:
+    radial-gradient(ellipse at 12% 3%, #f5fafc 3%, transparent 39%),
+    radial-gradient(ellipse at 84% 9%, #edf7fb 4%, transparent 37%),
+    linear-gradient(172deg, #d5e5ee 20%, #7e9bad 56%, #b9cdd7 76%, #e4eef2);
+}
+
+:root[data-theme='new-year'] .brand {
+  color: var(--gold);
+}
+
+:root[data-theme='new-year'] :is(.recharts-wrapper, .plot-key-limit) {
+  --accent: var(--original-accent);
+}
+
+:root[data-theme='new-year'] .layout::before,
+:root[data-theme='new-year'] .layout::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  --tile-height: 420px;
+  inset: calc(-1 * var(--tile-height)) 0 0;
+  background: url('./snow.svg') center top / auto var(--tile-height) repeat;
+  opacity: .38;
+  animation: snowfall 24s linear infinite;
+}
+
+:root[data-theme='new-year'] .layout::after {
+  --tile-height: 312px;
+  background-position: left 64px;
+  opacity: .21;
+  animation-duration: 33s;
+}
+
+@keyframes snowfall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, var(--tile-height), 0); }
+}
+
+:root[data-theme='new-year'] .sidebar-head {
+  padding-top: 40px;
+}
+
+:root[data-theme='new-year'] .sidebar::before,
+:root[data-theme='new-year'] .sidebar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 48px;
+  background: url('./garland.svg') center top repeat-x;
+  pointer-events: none;
+}
+
+:root[data-theme='new-year'] .sidebar::after {
+  background-image: url('./lights.svg');
+  animation: garland-glow 3.8s ease-in-out infinite alternate;
+}
+
+@keyframes garland-glow {
+  from { opacity: .76; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 900px) {
+  :root[data-theme='new-year'] .sidebar:not(.open) .sidebar-head {
+    padding-top: 0;
+  }
+
+  :root[data-theme='new-year'] .sidebar:not(.open)::before,
+  :root[data-theme='new-year'] .sidebar:not(.open)::after {
+    display: none;
+  }
+
+  :root[data-theme='new-year'] .sidebar.open .sidebar-nav {
+    max-height: calc(100dvh - 100px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='new-year'] .layout::before,
+  :root[data-theme='new-year'] .layout::after,
+  :root[data-theme='new-year'] .sidebar::after {
+    animation: none;
+  }
+}
+
+/* Небольшая шапочка над знаком Bendmark. */
+:root[data-theme='new-year'] .brand-mark {
+  position: relative;
+}
+
+:root[data-theme='new-year'] .brand-mark::after {
+  content: '';
+  position: absolute;
+  width: 26px;
+  height: 18px;
+  top: -13px;
+  left: -5px;
+  transform: rotate(-12deg);
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 18'%3E%3Cpath fill='%23d94f55' d='M2 9Q3 0 11 1Q18 1 24 14L6 13 9 5Q6 5 2 9'/%3E%3Cpath fill='%239e2731' d='M6 13 9 5 10 4 9 10Q16 8 23 12L24 15Z'/%3E%3Cpath d='M6 15Q14 12 23 15' fill='none' stroke='%23fff8e9' stroke-width='4.4' stroke-linecap='round'/%3E%3Ccircle cx='3' cy='9' r='3' fill='%23fff8e9'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (max-width: 900px) {
+  :root[data-theme='new-year'] .sidebar:not(.open) .brand-mark::after {
+    top: -7px;
+  }
+}

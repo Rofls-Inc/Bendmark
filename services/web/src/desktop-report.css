@@ -177,7 +177,7 @@
 
 .desktop-layout .theme-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   padding: 4px;
   border-radius: 9px;
@@ -282,28 +282,24 @@
   outline: none;
 }
 
+.desktop-layout > main {
+  container-type: inline-size;
+}
+
 .desktop-toolbar {
+  align-self: center;
+  inline-size: 100cqi;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-2);
   min-height: 52px;
-  margin: 0 calc(-1 * var(--desktop-inset)) var(--s-2);
-  padding: var(--s-2) var(--desktop-inset);
+  margin-bottom: var(--s-2);
+  padding-block: var(--s-2);
+  padding-inline: calc(var(--desktop-inset) + max(0px, (100cqi - var(--desktop-page-max)) / 2));
   border-bottom: 1px solid var(--desktop-line);
   background: var(--desktop-sidebar);
-}
-
-main:has(> .desktop-report) {
-  container-type: inline-size;
-}
-
-.desktop-report .report-toolbar {
-  align-self: center;
-  inline-size: 100cqi;
-  margin-inline: 0;
-  padding-inline: calc(var(--desktop-inset) + max(0px, (100cqi - var(--desktop-page-max)) / 2));
 }
 
 .desktop-title {

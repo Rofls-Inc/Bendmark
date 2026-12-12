@@ -1,12 +1,16 @@
 import { useId, useLayoutEffect, useState } from 'react'
 
-type Theme = 'system' | 'light' | 'dark'
-
 const themes = [
   { mode: 'system', label: 'Системная', caption: 'Авто', icon: 'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm8 12v4m-4 0h8' },
   { mode: 'light', label: 'Светлая', caption: 'Светлая', icon: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5m-2.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z' },
   { mode: 'dark', label: 'Тёмная', caption: 'Тёмная', icon: 'M20.8 14.3A9 9 0 0 1 9.7 3.2 9 9 0 1 0 20.8 14.3Z' },
+  {
+    mode: 'new-year', label: 'Новогодняя', caption: 'Ёлка',
+    icon: 'M12 2 6 9h3l-5 5h4l-5 5h18l-5-5h4l-5-5h3Z M12 19v3 M12 7h.1 M10 12h.1 M14 16h.1',
+  },
 ] as const
+
+type Theme = typeof themes[number]['mode']
 
 // Эти значения также использует стартовый скрипт в index.html.
 const themeKey = 'bendmark.theme'
@@ -15,11 +19,11 @@ const darkPreference = '(prefers-color-scheme: dark)'
 function readTheme(): Theme {
   try {
     const saved = localStorage.getItem(themeKey)
-    if (saved === 'light' || saved === 'dark') return saved
+    return themes.find(({ mode }) => mode === saved)?.mode ?? 'system'
   } catch {
     // Хранилище может быть заблокировано настройками браузера.
+    return 'system'
   }
-  return 'system'
 }
 
 export function ThemeSelect() {
