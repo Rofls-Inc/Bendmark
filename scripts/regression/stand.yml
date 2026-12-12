@@ -1,0 +1,27 @@
+# Тот же координатор, анализатор и три агента, что в основном стенде.
+# Готовность цели проверяет её профиль. Координатор доступен с хоста на свободном порту.
+services:
+  agent:
+    ports: !reset []
+    depends_on: !reset {}
+  agent-2:
+    depends_on: !reset {}
+  agent-3:
+    depends_on: !reset {}
+  analyzer:
+    ports: !reset []
+  coordinator:
+    ports: !override ["127.0.0.1::5080"]
+    environment:
+      Telemetry__Url: ""
+      Telemetry__TargetOrigin: ""
+      OPENAI_API_KEY: ""
+    depends_on: !override
+      analyzer:
+        condition: service_healthy
+      agent:
+        condition: service_healthy
+      agent-2:
+        condition: service_healthy
+      agent-3:
+        condition: service_healthy

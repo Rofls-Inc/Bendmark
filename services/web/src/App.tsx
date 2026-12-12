@@ -5,6 +5,7 @@ import { Logo } from './components/Logo'
 import { State } from './components/State'
 import { ThemeSelect } from './components/ThemeSelect'
 import { EmulatorLabPage } from './lab/EmulatorLabPage'
+import { RegressionSearch } from './regressions/RegressionSearch'
 import { refreshRecent, useRecentRuns } from './run/recent'
 import { formatNumber } from './run/view'
 import { ScenarioPage } from './scenario/ScenarioPage'
@@ -28,6 +29,7 @@ export function App() {
           {/* key: каждый переход на форму начинает её заново, в том числе после «Повторить» */}
           <Route path="/" element={<ScenarioPage key={location.key} desktop={desktop} />} />
           <Route path="/lab" element={<EmulatorLabPage desktop={desktop} />} />
+          <Route path="/regressions" element={<RegressionSearch desktop={desktop} />} />
           <Route path="/compare" element={
             <Suspense fallback={<div className="page"><State kind="loading" title="Загружаем…" /></div>}>
               <ComparePage desktop={desktop} />
@@ -124,6 +126,13 @@ function Sidebar({ desktop, collapsed, onToggle }: {
                 stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span className="nav-label">Лаборатория</span>
+          </NavLink>
+          <NavLink to="/regressions" aria-label="Регрессии" title={desktop ? 'Регрессии' : undefined}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 12V4m0 8h11M4.5 9l2.8-3 2.4 1.8 3.2-4.1"
+                stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="nav-label">Регрессии</span>
           </NavLink>
           <NavLink to="/compare" aria-label="Сравнение прогонов" title={desktop ? 'Сравнение прогонов' : undefined}>
             {desktop && (

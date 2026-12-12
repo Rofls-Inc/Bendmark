@@ -75,27 +75,3 @@
 .desktop-lab .lab-preview-actions {
   padding-top: var(--s-1);
 }
-
-.desktop-lab .lab-regression-form {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-}
-
-.desktop-lab .lab-regression-error {
-  justify-content: space-between;
-  gap: var(--s-3);
-}
-
-.desktop-lab .lab-regression-error > p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.desktop-lab .regression-progress {
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--line-1);
-}
-
-.desktop-lab .regression-comparison {
-  border: 1px solid var(--line-1);
-  border-radius: var(--r-lg);
-}

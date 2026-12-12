@@ -1,0 +1,12 @@
+services:
+  abstock:
+    ports: !reset []
+    # Используем Dockerfile выбранного коммита, извлечённого из локального Git.
+    build:
+      context: ${REVISION_SOURCE:?}
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__ABStock: "Data Source=/app/data/abstock.db"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]

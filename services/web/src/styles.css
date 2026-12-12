@@ -1550,8 +1550,49 @@ button:disabled:hover {
   }
 }
 
-.regression-start {
-  align-self: end;
+.desktop-regressions .desktop-toolbar {
+  margin-bottom: var(--s-3);
+}
+
+.regression-form,
+.regression-error {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.regression-error {
+  justify-items: start;
+}
+
+.regression-error > p,
+.regression-form > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.regression-progress > .alert {
+  overflow-wrap: anywhere;
+}
+
+.regression-attempts {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regression-attempts > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.regression-attempts small {
+  flex-basis: 100%;
+  color: var(--text-2);
 }
 
 .regression-commits {

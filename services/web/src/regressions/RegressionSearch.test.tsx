@@ -6,18 +6,33 @@ import { json, mockFetch } from '../test/fetch'
 import { RegressionSearch } from './RegressionSearch'
 
 const commits = ['91f435e0c8de', '93467aafc0b3', 'dc66823e01fa', 'aa3e0a24f781']
-const idle = { commits, latest_search: null }
-const before = { commit: commits[1], status: 'normal', p99_ms: 62, reports: ['before/run-1.json'] }
-const after = { commit: commits[2], status: 'slowdown', p99_ms: 3485, reports: ['after/run-1.json'] }
+const abstockCommits = ['d0e030efeebd', 'eb0b7acdb82c']
+const work = {
+  id: 'work', label: 'Обработка запроса',
+  target: { method: 'GET', url: 'http://emulator:8080/work' },
+  steps: [{ target_rps: 30, duration_seconds: 6 }], threshold_ms: 1000, margin_ms: 100,
+}
+const homepage = { ...work, id: 'homepage', label: 'Главная страница', target: { method: 'GET', url: 'http://abstock:8080/' } }
+const negotiate = { ...homepage, id: 'negotiate', label: 'Согласование SignalR' }
+const projects = [
+  { id: 'emulator', label: 'Эмулятор', commits, scenarios: [work], reason: null },
+  { id: 'abstock', label: 'ABStock', commits: abstockCommits, scenarios: [homepage, negotiate], reason: null },
+]
+const idle = { projects, latest_search: null, latest_selection: null }
+const before = { commit: commits[1], status: 'normal', phase: 'boundary', reason: 'Замер', p99_ms: 62, report: 'before/run-1.json', reports: ['before/run-1.json'] }
+const after = { commit: commits[2], status: 'slowdown', phase: 'confirmation', reason: 'Замер', p99_ms: 3485, report: 'after/run-1.json', reports: ['after/run-1.json'] }
 const running = {
   status: 'running',
+  project: 'emulator',
+  scenario: 'work',
   commits,
   remaining_range: { fast: commits[1], slow: commits[2] },
   checking_commit: commits[2],
   target_rps: 30,
   threshold_ms: 1000,
+  margin_ms: 100,
   checks: [before],
-  attempts: [before, { commit: commits[2], status: 'insufficient_data', p99_ms: 1014 }],
+  attempts: [before, { commit: commits[2], phase: 'search', status: 'insufficient_data', reason: 'Близко к порогу', p99_ms: 1014, report: 'middle/run-1.json' }],
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -47,7 +62,7 @@ it.each([false, true])('показывает промежуточный и ит�
   const user = userEvent.setup()
   await user.selectOptions(await screen.findByLabelText('Коммит до замедления'), commits[1])
   await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))
-  expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ fast: commits[1], slow: commits[3] })
+  expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ project: 'emulator', scenario: 'work', fast: commits[1], slow: commits[3] })
 
   const timeline = await screen.findByRole('list', { name: 'Коммиты по порядку' })
   const checking = within(timeline).getByText('dc66823').closest('li')
@@ -76,4 +91,22 @@ it('восстанавливает поиск после перехода на �
   expect((await screen.findByRole('alert')).textContent).toBe('Повторный замер не подтвердил границу.')
   expect(screen.getByText('93467aa…dc66823')).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Открыть diff' })).toBeNull()
+})
+
+it('при смене проекта предлагает только его сценарии и коммиты', async () => {
+  const calls = mockFetch(({ method }) => method === 'POST'
+    ? json(409, { detail: 'Поиск уже выполняется' })
+    : json(200, idle))
+  render(<RegressionSearch />)
+  const user = userEvent.setup()
+  await user.selectOptions(await screen.findByLabelText('Проект'), 'abstock')
+  const scenario = screen.getByLabelText('Сценарий')
+  expect(within(scenario).queryByRole('option', { name: work.label })).toBeNull()
+  expect((screen.getByLabelText('Коммит до замедления') as HTMLSelectElement).value).toBe(abstockCommits[0])
+  expect((screen.getByLabelText('Коммит после замедления') as HTMLSelectElement).value).toBe(abstockCommits[1])
+  await user.selectOptions(scenario, 'negotiate')
+  await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))
+  expect(calls.find((call) => call.method === 'POST')?.body)
+    .toEqual({ project: 'abstock', scenario: 'negotiate', fast: abstockCommits[0], slow: abstockCommits[1] })
+  expect((await screen.findByRole('alert')).textContent).toBe('Поиск уже выполняется')
 })
