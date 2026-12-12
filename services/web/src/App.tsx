@@ -5,6 +5,7 @@ import { Logo } from './components/Logo'
 import { State } from './components/State'
 import { ThemeSelect } from './components/ThemeSelect'
 import { EmulatorLabPage } from './lab/EmulatorLabPage'
+import { JuryPage } from './lab/JuryPage'
 import { RegressionSearch } from './regressions/RegressionSearch'
 import { refreshRecent, useRecentRuns } from './run/recent'
 import { formatNumber } from './run/view'
@@ -29,6 +30,7 @@ export function App() {
           {/* key: каждый переход на форму начинает её заново, в том числе после «Повторить» */}
           <Route path="/" element={<ScenarioPage key={location.key} desktop={desktop} />} />
           <Route path="/lab" element={<EmulatorLabPage desktop={desktop} />} />
+          <Route path="/lab/jury/:id?" element={<JuryPage desktop={desktop} />} />
           <Route path="/regressions" element={<RegressionSearch desktop={desktop} />} />
           <Route path="/compare" element={
             <Suspense fallback={<div className="page"><State kind="loading" title="Загружаем…" /></div>}>
