@@ -108,19 +108,29 @@ def measure(api, scenario, commit, output, result, on_attempt):
             break
 
 
-def compose_stage(compose, env, output, args, failure, timeout):
+def compose_stage(compose, env, output, args, failure, timeout, *, retry_registry=False):
     with output.open("w+", encoding="utf-8") as log:
-        try:
-            completed = subprocess.run(
-                [*compose, *args], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
-                timeout=timeout,
-            )
-        except subprocess.TimeoutExpired as error:
-            raise SmokeError(f"{failure}. Истекло время ожидания ({timeout} с). Журнал: {output.name}") from error
-        if completed.returncode:
-            log.seek(0)
-            tail = deque((line.strip() for line in log if line.strip()), maxlen=3)
-            raise SmokeError(f"{failure}. " + " ".join(tail))
+        for attempt in range(2 if retry_registry else 1):
+            start = log.tell()
+            try:
+                completed = subprocess.run(
+                    [*compose, *args], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                    timeout=timeout,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise SmokeError(f"{failure}. Истекло время ожидания ({timeout} с). Журнал: {output.name}") from error
+            if completed.returncode == 0:
+                return
+
+            log.seek(start)
+            details = " ".join(deque((line.strip() for line in log if line.strip()), maxlen=4))
+            registry_timeout = "failed to resolve source metadata" in details and "TLS handshake timeout" in details
+            if not registry_timeout:
+                raise SmokeError(f"{failure}. {details}")
+            if not retry_registry or attempt:
+                raise SmokeError(f"{failure}. Docker не дождался ответа реестра образов.")
+            log.write("\nПовторная попытка сборки после тайм-аута реестра образов Docker.\n")
+            log.flush()
 
 
 def check_revision(project, scenario, commit, output, result, on_attempt):
@@ -139,7 +149,7 @@ def check_revision(project, scenario, commit, output, result, on_attempt):
         try:
             services = ["coordinator", project.id]
             compose_stage(compose, env, output / "build.log", ["build", "--with-dependencies", *services],
-                          "Не удалось собрать стенд", 900)
+                          "Не удалось собрать стенд", 900, retry_registry=True)
             compose_stage(compose, env, output / "startup.log",
                           ["up", "--no-build", "-d", "--wait", "--wait-timeout", "180", *services],
                           "Стенд не прошёл проверку готовности", 240)

@@ -60,7 +60,7 @@ it.each([false, true])('показывает промежуточный и ит�
 
   render(<RegressionSearch desktop={desktop} />)
   const user = userEvent.setup()
-  await user.selectOptions(await screen.findByLabelText('Коммит до замедления'), commits[1])
+  await user.selectOptions(await screen.findByLabelText('Начальный коммит'), commits[1])
   await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))
   expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ project: 'emulator', scenario: 'work', fast: commits[1], slow: commits[3] })
 
@@ -102,11 +102,30 @@ it('при смене проекта предлагает только его с
   await user.selectOptions(await screen.findByLabelText('Проект'), 'abstock')
   const scenario = screen.getByLabelText('Сценарий')
   expect(within(scenario).queryByRole('option', { name: work.label })).toBeNull()
-  expect((screen.getByLabelText('Коммит до замедления') as HTMLSelectElement).value).toBe(abstockCommits[0])
-  expect((screen.getByLabelText('Коммит после замедления') as HTMLSelectElement).value).toBe(abstockCommits[1])
+  expect((screen.getByLabelText('Начальный коммит') as HTMLSelectElement).value).toBe(abstockCommits[0])
+  expect((screen.getByLabelText('Конечный коммит') as HTMLSelectElement).value).toBe(abstockCommits[1])
   await user.selectOptions(scenario, 'negotiate')
   await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))
   expect(calls.find((call) => call.method === 'POST')?.body)
     .toEqual({ project: 'abstock', scenario: 'negotiate', fast: abstockCommits[0], slow: abstockCommits[1] })
   expect((await screen.findByRole('alert')).textContent).toBe('Поиск уже выполняется')
+})
+
+it('показывает предупреждение, когда обе границы в норме', async () => {
+  mockFetch(({ url }) => url.endsWith('/config')
+    ? json(200, { ...idle, latest_search: 'demo' })
+    : json(200, {
+      ...running,
+      status: 'insufficient_data',
+      checking_commit: null,
+      checks: [before, { ...after, phase: 'boundary', status: 'normal', p99_ms: 58 }],
+      reason: 'Ожидалось замедление',
+    }))
+
+  render(<RegressionSearch />)
+  const warning = await screen.findByText(/Обе границы в норме/)
+  expect(warning.getAttribute('role')).toBe('status')
+  expect(warning.textContent).toContain('Проверены только крайние коммиты')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Выбранный диапазон', { exact: false })).toBeTruthy()
 })

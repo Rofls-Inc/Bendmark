@@ -1,9 +1,12 @@
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_revision import assess_run
+from check_revision import assess_run, compose_stage
+from compose_smoke import SmokeError
 from find_regression import run_search
 from regression_profiles import PROJECTS
 
@@ -62,6 +65,48 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(progress["remaining_range"], {"fast": commits[0], "slow": commits[2]})
         self.assertIn("Не удалось собрать стенд", progress["reason"])
         self.assertTrue(progress["checks"][-1]["logs"][0].endswith("/build.log"))
+
+
+class ComposeStageTests(unittest.TestCase):
+    registry_error = (
+        "target analyzer: failed to resolve source metadata for python:3.12-slim: TLS handshake timeout\n"
+    )
+
+    @staticmethod
+    def result(status, message):
+        def run(command, *, stdout, **kwargs):
+            os.write(stdout.fileno(), message.encode())
+            return subprocess.CompletedProcess(command, status)
+        return run
+
+    def test_retries_registry_timeout_and_keeps_both_attempts(self):
+        attempts = iter([self.result(1, self.registry_error), self.result(0, "Build succeeded\n")])
+        with tempfile.TemporaryDirectory() as output, patch("check_revision.subprocess.run") as run:
+            run.side_effect = lambda *args, **kwargs: next(attempts)(*args, **kwargs)
+            log = Path(output) / "build.log"
+            compose_stage(["docker", "compose"], {}, log, ["build"], "Сбой сборки", 10, retry_registry=True)
+            self.assertEqual(run.call_count, 2)
+            self.assertIn(self.registry_error, log.read_text())
+            self.assertIn("Build succeeded", log.read_text())
+
+    def test_still_failing_registry_gets_short_reason(self):
+        with tempfile.TemporaryDirectory() as output, patch(
+            "check_revision.subprocess.run", side_effect=self.result(1, self.registry_error),
+        ) as run:
+            log = Path(output) / "build.log"
+            with self.assertRaisesRegex(SmokeError, "Docker не дождался ответа реестра образов"):
+                compose_stage(["docker", "compose"], {}, log, ["build"], "Сбой сборки", 10, retry_registry=True)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(log.read_text().count(self.registry_error), 2)
+
+    def test_does_not_retry_compile_failure(self):
+        with tempfile.TemporaryDirectory() as output, patch(
+            "check_revision.subprocess.run", side_effect=self.result(1, "compiler error\n"),
+        ) as run:
+            with self.assertRaisesRegex(SmokeError, "compiler error"):
+                compose_stage(["docker", "compose"], {}, Path(output) / "build.log", ["build"],
+                              "Сбой сборки", 10, retry_registry=True)
+            self.assertEqual(run.call_count, 1)
 
 
 if __name__ == "__main__":

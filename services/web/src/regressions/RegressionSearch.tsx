@@ -193,13 +193,13 @@ export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
               {' · '}порог p99 {formatNumber(scenario.threshold_ms)} ± {formatNumber(scenario.margin_ms)} мс
             </p>}
             <div className="row">
-              <Field label="Коммит до замедления">
+              <Field label="Начальный коммит">
                 <select value={selection.fast} disabled={busy}
                   onChange={(event) => setSelection({ ...selection, fast: event.target.value })}>
                   {project.commits.map((commit) => <option key={commit} value={commit} title={commit}>{short(commit)}</option>)}
                 </select>
               </Field>
-              <Field label="Коммит после замедления">
+              <Field label="Конечный коммит">
                 <select value={selection.slow} disabled={busy}
                   onChange={(event) => setSelection({ ...selection, slow: event.target.value })}>
                   {project.commits.map((commit) => <option key={commit} value={commit} title={commit}>{short(commit)}</option>)}
@@ -242,6 +242,8 @@ function SearchProgress({ id, search, project }: { id: string; search: Search; p
       measurements.set(attempt.commit, attempt)
   }
   const scenario = project?.scenarios.find(({ id }) => id === search.scenario)
+  const boundariesNormal = search.status === 'insufficient_data' && search.checks.length === 2
+    && search.checks.every((check) => check.phase === 'boundary' && check.status === 'normal')
 
   return (
     <section className="panel regression-progress">
@@ -251,13 +253,15 @@ function SearchProgress({ id, search, project }: { id: string; search: Search; p
           {' · '}ступень {formatNumber(search.target_rps)} запр/с
           {' · '}порог p99 {formatNumber(search.threshold_ms)} ± {formatNumber(search.margin_ms)} мс
         </p>
-        {search.status !== 'found' && <p className="hint">Оставшийся диапазон <code>{short(fast)}…{short(slow)}</code></p>}
+        {search.status !== 'found' && <p className="hint">
+          {boundariesNormal ? 'Выбранный диапазон' : 'Оставшийся диапазон'} <code>{short(fast)}…{short(slow)}</code>
+        </p>}
       </div>
       <ol className="regression-commits" role="list" aria-label="Коммиты по порядку">
         {search.commits.map((commit, index) => {
           const check = measurements.get(commit)
           const active = commit === search.checking_commit
-          const inRange = search.status !== 'found' && index >= lo && index <= hi
+          const inRange = search.status !== 'found' && !boundariesNormal && index >= lo && index <= hi
           const found = commit === search.result?.first_slow_commit
           return <li key={commit} className="regression-commit" data-range={inRange} data-found={found}
             data-status={check?.status} aria-current={active ? 'step' : undefined}>
@@ -276,7 +280,10 @@ function SearchProgress({ id, search, project }: { id: string; search: Search; p
         {search.checking_commit ? `Проверяем ${short(search.checking_commit)}` : 'Поиск выполняется'}
         {' · '}замеров {search.attempts.length}
       </p>}
-      {search.status === 'insufficient_data' && <p className="alert" role="alert">{search.reason}</p>}
+      {boundariesNormal ? <p className="note warn" role="status">
+        Обе границы в норме по p99. Проверены только крайние коммиты.
+        {' '}Для поиска выберите конечный коммит с p99 выше {formatNumber(search.threshold_ms + search.margin_ms)} мс.
+      </p> : search.status === 'insufficient_data' && <p className="alert" role="alert">{search.reason}</p>}
       {search.attempts.length > 0 && <details>
         <summary>Замеры ({search.attempts.length})</summary>
         <ul className="regression-attempts">

@@ -66,6 +66,8 @@ def check_commit(project, scenario, revision, phase, output, progress):
 
 
 def unexpected(record, expected):
+    if record["status"] == "insufficient_data":
+        return f"{record['commit'][:12]}: {record['reason']}"
     return (
         f"{record['commit'][:12]}: ожидалось «{LABELS[expected]}», "
         f"получено «{LABELS[record['status']]}». {record['reason']}"
