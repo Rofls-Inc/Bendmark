@@ -20,10 +20,11 @@ const phaseLabels = {
 type Phase = keyof typeof phaseLabels
 type Attempt = Measurement & { phase: Phase; report: string; reason: string }
 type Check = Measurement & { phase: Phase; reports: string[]; logs: string[] }
-type Selection = { project: string; scenario: string; fast: string; slow: string }
+type Selection = { project: string; scenario: string; fast: string; slow: string; steps?: Scenario['steps'] }
 type SearchResult = { first_slow_commit: string; diff: string; before: Check; after: Check }
 type Search = {
-  status: 'running' | 'found' | 'insufficient_data'
+  status: 'running' | 'found' | 'insufficient_data' | 'cancelled'
+  steps?: Scenario['steps']
   project: string
   scenario: string
   commits: string[]
@@ -78,6 +79,8 @@ export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
   const [id, setId] = useState<string | null>(null)
   const [search, setSearch] = useState<Search | null>(null)
   const [starting, setStarting] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [stopError, setStopError] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -138,18 +141,35 @@ export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
   const first = project && selection ? project.commits.indexOf(selection.fast) : -1
   const last = project && selection ? project.commits.indexOf(selection.slow) : -1
   const rangeValid = first >= 0 && first < last
+  const steps = selection?.steps ?? scenario?.steps ?? []
+
+  const stop = async () => {
+    if (!id || stopping) return
+    setStopping(true)
+    setStopError('')
+    try {
+      await read(`/searches/${encodeURIComponent(id)}/stop`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      })
+    } catch (error) {
+      setStopping(false)
+      setStopError(message(error))
+    }
+  }
 
   const start = async (event: FormEvent) => {
     event.preventDefault()
     if (busy || !rangeValid || !selection || !scenario)
       return
     setStarting(true)
+    setStopping(false)
+    setStopError('')
     setError('')
     try {
       const response = await read('/searches', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(selection),
+        body: JSON.stringify({ ...selection, steps }),
       })
       const launched = await response.json() as { id: string }
       setSearch(null)
@@ -181,7 +201,7 @@ export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
             </Field>
             <Field label="Сценарий">
               <select value={selection.scenario} disabled={busy || Boolean(project.reason)}
-                onChange={(event) => setSelection({ ...selection, scenario: event.target.value })}>
+                onChange={(event) => setSelection({ ...selection, scenario: event.target.value, steps: undefined })}>
                 {project.scenarios.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
             </Field>
@@ -189,9 +209,27 @@ export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
           {project.reason ? <p className="alert" role="status">{project.reason}</p> : <>
             {scenario && <p className="hint regression-target">
               <code>{scenario.target.method} {scenario.target.url}</code>
-              {' · '}{scenario.steps.map((step) => `${step.target_rps} запр/с × ${step.duration_seconds} с`).join(' → ')}
               {' · '}порог p99 {formatNumber(scenario.threshold_ms)} ± {formatNumber(scenario.margin_ms)} мс
             </p>}
+            {steps.map((step, index) => {
+              const title = index === steps.length - 1 ? 'Замер' : 'Разогрев'
+              const change = (key: keyof typeof step, value: number) =>
+                setSelection({ ...selection, steps: steps.map((item, i) =>
+                  i === index ? { ...item, [key]: value } : item) })
+              return <div className="row" key={index}>
+                <Field label={`${title} · запр/с`}>
+                  <input type="number" required min={1} max={1000} disabled={busy}
+                    value={step.target_rps || ''}
+                    onChange={(event) => change('target_rps', event.target.valueAsNumber)} />
+                </Field>
+                <Field label={`${title} · секунды`}>
+                  <input type="number" required min={1} max={120} disabled={busy}
+                    value={step.duration_seconds || ''}
+                    onChange={(event) => change('duration_seconds', event.target.valueAsNumber)} />
+                </Field>
+              </div>
+            })}
+            <p className="hint">Для всех коммитов нагрузка одинакова. Сравниваем p99 на ступени замера.</p>
             <div className="row">
               <Field label="Начальный коммит">
                 <select value={selection.fast} disabled={busy}
@@ -211,9 +249,17 @@ export function RegressionSearch({ desktop = false }: { desktop?: boolean }) {
               <button type="submit" className={desktop ? undefined : 'primary'} disabled={busy || !rangeValid}>
                 Запустить поиск
               </button>
+              <button type="button" disabled={busy}
+                onClick={() => setSelection({ ...selection, steps: undefined })}>Сбросить нагрузку</button>
             </div>
           </>}
         </form>}
+        {search?.status === 'running' && <div className="actions">
+          <button type="button" disabled={stopping} onClick={() => void stop()}>
+            {stopping ? 'Останавливаем…' : 'Остановить поиск'}
+          </button>
+          {stopError && <p role="alert">{stopError}</p>}
+        </div>}
         {!config && !error && <p role="status">Загружаем проекты…</p>}
         {error && <div className="actions regression-error">
           <p role="alert">{error}</p>
@@ -248,6 +294,9 @@ function SearchProgress({ id, search, project }: { id: string; search: Search; p
   return (
     <section className="panel regression-progress">
       <h2>Ход поиска</h2>
+      {search.status === 'cancelled' && <p role="status">Поиск остановлен</p>}
+      {search.steps && <p className="hint">{search.steps.map(step =>
+        `${step.target_rps} запр/с × ${step.duration_seconds} с`).join(' → ')}</p>}
       <div className="panel-head">
         <p className="hint">{project?.label ?? search.project} · {scenario?.label ?? search.scenario}
           {' · '}ступень {formatNumber(search.target_rps)} запр/с

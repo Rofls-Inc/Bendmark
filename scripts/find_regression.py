@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from check_revision import LABELS, resolve_commit, save_json, verify_revision
+from check_revision import LABELS, SearchCancelled, checkpoint, resolve_commit, save_json, verify_revision
 from regression_profiles import PROJECTS, ROOT
 
 
@@ -29,6 +29,7 @@ def write_progress(output, progress):
 
 
 def check_commit(project, scenario, revision, phase, output, progress):
+    checkpoint()
     progress["checking_commit"] = revision
     write_progress(output, progress)
     print(f"Проверяю {revision[:12]} ({phase})", flush=True)
@@ -48,6 +49,7 @@ def check_commit(project, scenario, revision, phase, output, progress):
         write_progress(output, progress)
 
     result = verify_revision(project, scenario, revision, check_dir, record_attempt)
+    checkpoint()
     record = {
         "commit": revision,
         "phase": phase,
@@ -147,6 +149,7 @@ def initial_progress(project, scenario, commits):
         "remaining_range": {"fast": commits[0], "slow": commits[-1]},
         "checking_commit": None,
         "target_rps": scenario.target_rps,
+        "steps": scenario.payload["steps"],
         "threshold_ms": scenario.threshold_ms,
         "margin_ms": scenario.margin_ms,
         "checks": [],
@@ -159,6 +162,9 @@ def run_search(project, scenario, commits, output):
     write_progress(output, progress)
     try:
         reason = search(project, scenario, commits, output, progress)
+    except SearchCancelled:
+        progress.update(status="cancelled", checking_commit=None)
+        reason = None
     except (OSError, subprocess.CalledProcessError) as error:
         reason = str(error)
     except KeyboardInterrupt:

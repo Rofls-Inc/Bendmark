@@ -51,9 +51,11 @@ def require(condition, message):
         raise SmokeError(message)
 
 
-def wait_for_analysis(base_url, run_id, deadline, *, allow_failed_run=False):
+def wait_for_analysis(base_url, run_id, deadline, *, allow_failed_run=False, checkpoint=None):
     previous = None
     while True:
+        if checkpoint:
+            checkpoint()
         run = request_json(base_url, "GET", f"/runs/{run_id}", deadline)
         status = run.get("status")
         analysis = run.get("analysis") or {}
