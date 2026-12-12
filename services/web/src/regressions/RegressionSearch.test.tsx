@@ -37,6 +37,31 @@ const running = {
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('меняет нагрузку и ждёт подтверждения остановки от API', async () => {
+  let stopped = false
+  const calls = mockFetch(({ url, method }) => {
+    if (url.endsWith('/config')) return json(200, idle)
+    if (url.endsWith('/demo/stop') && method === 'POST') {
+      stopped = true
+      return json(202, { status: 'stopping' })
+    }
+    if (method === 'POST') return json(201, { id: 'demo' })
+    return json(200, stopped ? { ...running, status: 'cancelled', checking_commit: null } : running)
+  })
+  render(<RegressionSearch />)
+  const user = userEvent.setup()
+  const rate = await screen.findByLabelText('Замер · запр/с')
+  await user.clear(rate)
+  await user.type(rate, '45')
+  await user.click(screen.getByText('Запустить поиск'))
+  await user.click(await screen.findByText('Остановить поиск'))
+  expect(calls.find(call => call.method === 'POST')?.body).toMatchObject({
+    steps: [{ target_rps: 45, duration_seconds: 6 }],
+  })
+  await screen.findByText('Поиск остановлен', {}, { timeout: 2500 })
+  expect(rate.hasAttribute('disabled')).toBe(false)
+})
+
 it.each([false, true])('показывает промежуточный и итоговый результат поиска (desktop=%s)', async (desktop) => {
   let polls = 0
   const calls = mockFetch(({ url, method }) => {
@@ -62,7 +87,7 @@ it.each([false, true])('показывает промежуточный и ит�
   const user = userEvent.setup()
   await user.selectOptions(await screen.findByLabelText('Начальный коммит'), commits[1])
   await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))
-  expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ project: 'emulator', scenario: 'work', fast: commits[1], slow: commits[3] })
+  expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ project: 'emulator', scenario: 'work', fast: commits[1], slow: commits[3], steps: work.steps })
 
   const timeline = await screen.findByRole('list', { name: 'Коммиты по порядку' })
   const checking = within(timeline).getByText('dc66823').closest('li')
@@ -107,7 +132,7 @@ it('при смене проекта предлагает только его с
   await user.selectOptions(scenario, 'negotiate')
   await user.click(screen.getByRole('button', { name: 'Запустить поиск' }))
   expect(calls.find((call) => call.method === 'POST')?.body)
-    .toEqual({ project: 'abstock', scenario: 'negotiate', fast: abstockCommits[0], slow: abstockCommits[1] })
+    .toEqual({ project: 'abstock', scenario: 'negotiate', fast: abstockCommits[0], slow: abstockCommits[1], steps: negotiate.steps })
   expect((await screen.findByRole('alert')).textContent).toBe('Поиск уже выполняется')
 })
 

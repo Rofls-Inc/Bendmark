@@ -7,10 +7,11 @@ import subprocess
 from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from check_revision import cancel_event
 from find_regression import commit_range, initial_progress, resolve_commit, run_search, write_progress
 from regression_profiles import PROJECTS, ROOT, Project
 
@@ -42,12 +43,25 @@ def load_range(project):
         return ProjectRange(project, [], f"Недоступен диапазон {project.fast}…{project.slow}. {error}")
 
 
+def with_load(scenario, steps):
+    if not isinstance(steps, list) or len(steps) != len(scenario.payload["steps"]):
+        raise ValueError
+    for step in steps:
+        if not isinstance(step, dict) or set(step) != {"target_rps", "duration_seconds"}:
+            raise ValueError
+        for key, limit in (("target_rps", 1000), ("duration_seconds", 120)):
+            if type(step[key]) is not int or not 1 <= step[key] <= limit:
+                raise ValueError
+    return replace(scenario, payload={**scenario.payload, "steps": steps})
+
+
 class RegressionServer(ThreadingHTTPServer):
     def __init__(self, port, projects, output):
         self.projects = {project.id: load_range(project) for project in projects.values()}
         self.output = output
         self.latest_search = self.latest_completed_search()
         self.worker = None
+        self.cancel = Event()
         self.lock = Lock()
         super().__init__(("127.0.0.1", port), RegressionHandler)
 
@@ -76,13 +90,21 @@ class RegressionServer(ThreadingHTTPServer):
             output = self.output / search_id
             output.mkdir()
             write_progress(output, initial_progress(project, scenario, commits))
-            self.worker = Thread(target=self.run_job, args=(project, scenario, commits, output))
+            self.cancel = Event()
+            self.worker = Thread(target=self.run_job, args=(project, scenario, commits, output), daemon=False)
             self.latest_search = search_id
             self.worker.start()
             return search_id
 
-    @staticmethod
-    def run_job(project, scenario, commits, output):
+    def stop_search(self, search_id):
+        with self.lock:
+            if search_id != self.latest_search or not self.worker or not self.worker.is_alive():
+                return False
+            self.cancel.set()
+            return True
+
+    def run_job(self, project, scenario, commits, output):
+        cancel_event.set(self.cancel)
         try:
             run_search(project, scenario, commits, output)
         except Exception as error:
@@ -140,6 +162,7 @@ class RegressionHandler(BaseHTTPRequestHandler):
                     "scenario": progress["scenario"],
                     "fast": progress["commits"][0],
                     "slow": progress["commits"][-1],
+                    "steps": progress.get("steps"),
                 }
             self.json_reply(200, {
                 "projects": [project.describe() for project in self.server.projects.values()],
@@ -181,11 +204,18 @@ class RegressionHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_host():
             return
-        if self.path != "/regression/searches":
+        stop = re.fullmatch(r"/regression/searches/([0-9a-f]{32})/stop", self.path)
+        if not stop and self.path != "/regression/searches":
             self.json_reply(404, {"detail": "Маршрут не найден"})
             return
         if self.headers.get_content_type() != "application/json":
             self.json_reply(415, {"detail": "Нужен запрос application/json"})
+            return
+        if stop:
+            if self.server.stop_search(stop[1]):
+                self.json_reply(202, {"status": "stopping"})
+            else:
+                self.json_reply(409, {"detail": "Поиск уже завершён"})
             return
 
         try:
@@ -207,6 +237,12 @@ class RegressionHandler(BaseHTTPRequestHandler):
             self.json_reply(400, {"detail": "Выберите проект, его сценарий и два коммита из диапазона проекта в порядке истории"})
             return
 
+        if "steps" in request:
+            try:
+                scenario = with_load(scenario, request["steps"])
+            except ValueError:
+                self.json_reply(400, {"detail": "Для каждой ступени задайте целые 1–1000 запр/с и 1–120 с"})
+                return
         search_id = self.server.start_search(selected.project, scenario, commits[lo:hi + 1])
         if search_id is None:
             self.json_reply(409, {"detail": "Поиск уже выполняется"})
@@ -243,7 +279,10 @@ def main(*, legacy=False):
         args.output_dir.mkdir(parents=True, exist_ok=True)
         with RegressionServer(args.port, projects, args.output_dir) as server:
             print(f"API поиска запущен на http://127.0.0.1:{server.server_port}", flush=True)
-            server.serve_forever()
+            try:
+                server.serve_forever()
+            finally:
+                server.cancel.set()
     except KeyboardInterrupt:
         return
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

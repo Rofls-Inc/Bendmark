@@ -4,11 +4,13 @@ import argparse
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 from collections import deque
+from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -18,6 +20,43 @@ from regression_profiles import COMPOSE_DIR, PROJECTS, ROOT
 
 
 MAX_ATTEMPTS = 3
+cancel_event = ContextVar("cancel_event", default=None)
+
+
+class SearchCancelled(Exception):
+    pass
+
+
+def checkpoint():
+    event = cancel_event.get()
+    if event and event.is_set():
+        raise SearchCancelled
+
+
+def run_stage(command, timeout, **kwargs):
+    if cancel_event.get() is None:
+        return subprocess.run(command, timeout=timeout, **kwargs)
+    checkpoint()
+    deadline = time.monotonic() + timeout
+    # Compose запускает дочерние процессы. Останавливаем только группу этой проверки.
+    with subprocess.Popen(command, start_new_session=os.name != "nt", **kwargs) as process:
+        try:
+            while process.poll() is None:
+                checkpoint()
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                cancel_event.get().wait(0.2)
+        finally:
+            if process.poll() is None:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+                    if process.poll() is None:
+                        process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
+        return subprocess.CompletedProcess(command, process.returncode)
+
+
 LABELS = {
     "normal": "норма",
     "slowdown": "замедление",
@@ -55,11 +94,12 @@ def export_source(project, commit, directory):
 
 
 def collect_run(api, scenario):
+    checkpoint()
     duration = sum(step["duration_seconds"] for step in scenario.payload["steps"])
     deadline = time.monotonic() + duration + 50
     created = request_json(api, "POST", "/runs", deadline, payload=scenario.payload, expected_status=201)
     run_id = str(UUID(created["id"]))
-    run = wait_for_analysis(api, run_id, deadline, allow_failed_run=True)
+    run = wait_for_analysis(api, run_id, deadline, allow_failed_run=True, checkpoint=checkpoint)
     require(run["id"] == run_id, "Координатор вернул отчёт другого прогона")
     return run
 
@@ -113,7 +153,7 @@ def compose_stage(compose, env, output, args, failure, timeout, *, retry_registr
         for attempt in range(2 if retry_registry else 1):
             start = log.tell()
             try:
-                completed = subprocess.run(
+                completed = run_stage(
                     [*compose, *args], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                     timeout=timeout,
                 )
@@ -134,10 +174,12 @@ def compose_stage(compose, env, output, args, failure, timeout, *, retry_registr
 
 
 def check_revision(project, scenario, commit, output, result, on_attempt):
+    checkpoint()
     docker = subprocess.run(
         ["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=15,
     )
     require(docker.returncode == 0, f"Docker недоступен. {docker.stderr.strip()}")
+    checkpoint()
     with tempfile.TemporaryDirectory(prefix="bendmark-revision-source-") as name:
         source = export_source(project, commit, Path(name))
         env = {**os.environ, "REVISION_SOURCE": str(source), "OPENAI_API_KEY": ""}

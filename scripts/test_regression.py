@@ -1,11 +1,14 @@
 import os
 import subprocess
+import sys
+from threading import Event, Timer
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_revision import assess_run, compose_stage
+from check_revision import assess_run, cancel_event, compose_stage, run_stage
+from serve_regression import with_load
 from compose_smoke import SmokeError
 from find_regression import run_search
 from regression_profiles import PROJECTS
@@ -15,6 +18,32 @@ class RegressionTests(unittest.TestCase):
     def setUp(self):
         self.project = PROJECTS["abstock"]
         self.scenario = self.project.scenarios["homepage"]
+
+    def test_custom_load_does_not_modify_profile(self):
+        steps = [dict(step) for step in self.scenario.payload["steps"]]
+        steps[-1]["target_rps"] = 45
+        self.assertEqual(with_load(self.scenario, steps).target_rps, 45)
+        self.assertEqual(self.scenario.target_rps, 30)
+        for invalid in (0, True, 1.5, 1001):
+            steps[-1]["target_rps"] = invalid
+            with self.assertRaises(ValueError):
+                with_load(self.scenario, steps)
+
+    def test_stop_interrupts_process_and_skips_remaining_commits(self):
+        event = Event()
+        token = cancel_event.set(event)
+        self.addCleanup(cancel_event.reset, token)
+
+        def verify(*args):
+            Timer(0.3, event.set).start()
+            run_stage([sys.executable, "-c", "import time; time.sleep(15)"], 5)
+            self.fail("Проверка не прервалась")
+
+        with tempfile.TemporaryDirectory() as output, patch("find_regression.verify_revision", side_effect=verify) as check:
+            progress = run_search(self.project, self.scenario, ["a", "b"], Path(output))
+        self.assertEqual(progress["status"], "cancelled")
+        self.assertIsNone(progress["checking_commit"])
+        self.assertEqual(check.call_count, 1)
 
     def test_discards_errors_skips_and_p99_near_threshold(self):
         steps = [
