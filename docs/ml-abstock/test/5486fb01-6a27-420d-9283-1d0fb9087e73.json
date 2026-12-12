@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "split": "test",
+  "configuration": "abstock-10-20-30",
+  "label": "slow",
+  "path": "test/5486fb01-6a27-420d-9283-1d0fb9087e73.json",
+  "run": {
+    "id": "5486fb01-6a27-420d-9283-1d0fb9087e73",
+    "status": "completed",
+    "scenario": {
+      "target": {
+        "method": "GET",
+        "url": "http://abstock-slow:8081/"
+      },
+      "steps": [
+        {
+          "target_rps": 10,
+          "duration_seconds": 3
+        },
+        {
+          "target_rps": 20,
+          "duration_seconds": 3
+        },
+        {
+          "target_rps": 30,
+          "duration_seconds": 3
+        }
+      ]
+    },
+    "steps": [
+      {
+        "request_count": 30,
+        "skipped_count": 0,
+        "duration_seconds": 3,
+        "target_rps": 10,
+        "latency_ms": {
+          "p99": 1308.619
+        },
+        "errors": {
+          "count": 0
+        }
+      },
+      {
+        "request_count": 60,
+        "skipped_count": 0,
+        "duration_seconds": 3,
+        "target_rps": 20,
+        "latency_ms": {
+          "p99": 701.178
+        },
+        "errors": {
+          "count": 0
+        }
+      },
+      {
+        "request_count": 90,
+        "skipped_count": 0,
+        "duration_seconds": 3,
+        "target_rps": 30,
+        "latency_ms": {
+          "p99": 1315.488
+        },
+        "errors": {
+          "count": 0
+        }
+      }
+    ],
+    "analysis": {
+      "status": "found",
+      "diagnosis": {
+        "cause": null,
+        "status": "too_few_steps"
+      }
+    }
+  }
+}

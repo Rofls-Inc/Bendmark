@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "source": "abstock",
+  "records": [
+    {
+      "split": "test",
+      "configuration": "abstock-3-6-9",
+      "label": "healthy",
+      "path": "test/79c19338-db7d-4119-b9fc-7cf37f50fa00.json"
+    },
+    {
+      "split": "test",
+      "configuration": "abstock-3-6-9",
+      "label": "slow",
+      "path": "test/7e1aef78-f0e7-4c59-8e7d-fd83f7236991.json"
+    },
+    {
+      "split": "test",
+      "configuration": "abstock-6-12-18",
+      "label": "slow",
+      "path": "test/080e7037-69ae-420b-b21c-d252f5ccbaac.json"
+    },
+    {
+      "split": "test",
+      "configuration": "abstock-6-12-18",
+      "label": "healthy",
+      "path": "test/57b64b66-cf0a-4dd0-a074-0994369d9cf1.json"
+    },
+    {
+      "split": "test",
+      "configuration": "abstock-10-20-30",
+      "label": "healthy",
+      "path": "test/ae8331a6-c2d1-4290-9c9b-5718e64e0fa0.json"
+    },
+    {
+      "split": "test",
+      "configuration": "abstock-10-20-30",
+      "label": "slow",
+      "path": "test/5486fb01-6a27-420d-9283-1d0fb9087e73.json"
+    }
+  ]
+}
