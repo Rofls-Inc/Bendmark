@@ -51,7 +51,7 @@ def require(condition, message):
         raise SmokeError(message)
 
 
-def wait_for_analysis(base_url, run_id, deadline):
+def wait_for_analysis(base_url, run_id, deadline, *, allow_failed_run=False):
     previous = None
     while True:
         run = request_json(base_url, "GET", f"/runs/{run_id}", deadline)
@@ -63,9 +63,11 @@ def wait_for_analysis(base_url, run_id, deadline):
             print(f"  run={run_id}: status={status}, steps={progress[1]}, analysis={analysis_status}", flush=True)
             previous = progress
 
+        if allow_failed_run and status in {"failed", "aborted"}:
+            return run
         require(status in {"created", "running", "completed"}, f"Run did not complete successfully: {json.dumps(run)}")
         if status == "completed" and analysis_status not in {None, "pending"}:
-            require(analysis_status in {"found", "not_found"}, f"Analysis failed: {json.dumps(run)}")
+            require(allow_failed_run or analysis_status in {"found", "not_found"}, f"Analysis failed: {json.dumps(run)}")
             return run
         remaining = deadline - time.monotonic()
         require(remaining > 0, f"Timed out waiting for run and analysis: {json.dumps(run)}")

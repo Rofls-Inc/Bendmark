@@ -1,0 +1,22 @@
+services:
+  emulator:
+    ports: !reset []
+    build:
+      context: ${REVISION_SOURCE:?}
+      dockerfile: Dockerfile
+    environment:
+      EMULATOR_MODE: saturation
+      EMULATOR_WORKERS: "16"
+      EMULATOR_QUEUE_SIZE: "64"
+      EMULATOR_SERVICE_TIME: 50ms
+      EMULATOR_SLOW_DELAY: 5s
+      EMULATOR_JITTER: 0s
+      EMULATOR_OUTLIER_RATE: "0"
+      EMULATOR_OUTLIER_DELAY: 0s
+      EMULATOR_SEED: "1"
+    healthcheck:
+      test: ["CMD", "/emulator", "-healthcheck", "http://127.0.0.1:8080/health"]
+  coordinator:
+    environment:
+      Telemetry__Url: "http://emulator:8080/telemetry"
+      Telemetry__TargetOrigin: "http://emulator:8080"

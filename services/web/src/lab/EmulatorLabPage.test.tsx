@@ -20,8 +20,6 @@ afterEach(() => vi.unstubAllGlobals())
 
 it.each([false, true])('применяет режим и начинает пробный прогон (desktop=%s)', async (desktop) => {
   const calls = mockFetch((call) => {
-    if (call.url === '/api/regression/config')
-      return json(503, { detail: 'API поиска недоступен' })
     if (call.method === 'GET')
       return json(200, initial)
     if (call.method === 'PUT')

@@ -19,14 +19,25 @@ const metricLabels: Record<RunExplanation['facts'][number]['metric'], { label: s
   error_rate_percent: { label: 'Доля ошибок', unit: ' %' },
 }
 
+const explanationId = 'report-explanation'
+
 export function ExplanationPanel({ runId, actionHost }: { runId: string; actionHost?: HTMLElement | null }) {
   const navigate = useNavigate()
   const [state, setState] = useState<State>({ kind: 'idle' })
   const [starting, setStarting] = useState(false)
   const [experimentError, setExperimentError] = useState('')
   const pending = useRef<AbortController | null>(null)
+  const section = useRef<HTMLElement>(null)
+  const reveal = useRef(false)
   const plan = state.kind === 'ready' ? state.explanation.experiment_plan : undefined
   useEffect(() => () => pending.current?.abort(), [])
+  useEffect(() => {
+    if (state.kind === 'idle' || !reveal.current)
+      return
+    reveal.current = false
+    section.current?.scrollIntoView?.({ block: 'start' })
+    section.current?.focus({ preventScroll: true })
+  }, [state.kind])
 
   async function generate() {
     if (pending.current)
@@ -65,22 +76,20 @@ export function ExplanationPanel({ runId, actionHost }: { runId: string; actionH
     }
   }
 
-  if (state.kind === 'idle' && actionHost !== undefined) {
-    return actionHost && createPortal(
-      <button type="button" onClick={() => {
-        const menu = actionHost.closest('details')
-        if (menu) {
-          menu.open = false
-          menu.querySelector('summary')?.focus()
-        }
-        void generate()
-      }}>Объяснить через GPT</button>,
-      actionHost,
-    )
-  }
+  const action = actionHost && createPortal(
+    state.kind === 'idle'
+      ? <button className="report-explain-button" type="button" onClick={() => {
+          reveal.current = true
+          void generate()
+        }}>Объяснить через GPT</button>
+      : <a className="button report-explain-button" href={`#${explanationId}`}>К GPT-объяснению</a>,
+    actionHost,
+  )
+  if (state.kind === 'idle' && actionHost !== undefined)
+    return action
 
-  return (
-    <section className="panel explanation" aria-label="GPT-объяснение">
+  const panel = (
+    <section className="panel explanation" id={explanationId} ref={section} tabIndex={-1} aria-label="GPT-объяснение">
       <h2>GPT-объяснение</h2>
       {state.kind === 'ready' ? (
         <div className="explanation-details" aria-live="polite">
@@ -142,4 +151,6 @@ export function ExplanationPanel({ runId, actionHost }: { runId: string; actionH
       )}
     </section>
   )
+
+  return <>{action}{panel}</>
 }

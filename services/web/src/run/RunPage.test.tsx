@@ -324,21 +324,30 @@ describe('RunPage', () => {
     expect(screen.getByText('ступень 7: ошибок 2.4 %')).toBeTruthy()
   })
 
-  it('готовый отчёт открывается без GPT и дополняется объяснением по запросу', async () => {
+  it.each([
+    { desktop: false, status: 'found' },
+    { desktop: true, status: 'found' },
+    { desktop: true, status: 'not_found' },
+  ] as const)('объясняет отчёт по запросу ($desktop, $status)', async ({ desktop, status }) => {
     let finish!: (response: Response) => void
     const model = new Promise<Response>((resolve) => { finish = resolve })
     const calls = mockFetch((call) => call.method === 'POST'
       ? model
-      : json(200, { ...limitFoundRun, id: ID }))
-    renderPage()
-    const button = await screen.findByRole('button', { name: 'Объяснить через GPT' })
+      : json(200, { ...limitFoundRun, id: ID, analysis: { ...limitFoundRun.analysis, status } }))
+    renderPage(desktop)
+    const card = await screen.findByRole('region', { name: 'Предел' })
+    const button = desktop
+      ? within(card).getByRole('button', { name: 'Объяснить через GPT' })
+      : screen.getByRole('button', { name: 'Объяснить через GPT' })
     expect(calls.some((call) => call.method === 'POST')).toBe(false)
     await user().click(button)
 
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.url))
       .toEqual([`/api/runs/${ID}/explanation`])
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Готовим объяснение…' }).disabled).toBe(true)
-    expect(screen.getByRole('region', { name: 'Предел' }).textContent).toContain('350')
+    expect(card.textContent).toContain('350')
+    if (desktop)
+      await user().click(screen.getByText('⋯'))
     expect(screen.getByRole('link', { name: 'Скачать result.json' })).toBeTruthy()
 
     await act(async () => finish(json(200, {
@@ -347,7 +356,10 @@ describe('RunPage', () => {
       experiment: 'Повторите ступень со сбором длины очереди.',
     })))
 
-    const panel = within(screen.getByRole('region', { name: 'GPT-объяснение' }))
+    const explanation = screen.getByRole('region', { name: 'GPT-объяснение' })
+    if (desktop)
+      expect(within(card).getByRole('link', { name: 'К GPT-объяснению' }).getAttribute('href')).toBe(`#${explanation.id}`)
+    const panel = within(explanation)
     expect(panel.getByText('На последней ступени запросы могли скапливаться в очереди.')).toBeTruthy()
     expect(panel.getByRole('listitem').textContent).toContain('Ступень 7 при 400 запр/с. Задержка p99 812 мс')
     expect(panel.getByText('Повторите ступень со сбором длины очереди.')).toBeTruthy()
