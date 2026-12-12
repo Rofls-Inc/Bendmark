@@ -1,0 +1,47 @@
+.jury .panel-section {
+  display: grid;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+
+.jury .panel-section > button {
+  justify-self: start;
+}
+
+.jury .lab-mode {
+  text-align: left;
+  white-space: normal;
+  height: auto;
+}
+
+.jury kbd {
+  padding: var(--s-1) var(--s-2);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--r-md);
+}
+
+.jury-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--s-2);
+}
+
+.jury-steps > div,
+.jury-answer {
+  background: var(--surface-2);
+  padding: var(--s-3);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-md);
+}
+
+.jury-steps strong,
+.jury-answer strong {
+  color: var(--accent);
+  font-size: 18px;
+}
+
+.jury-steps p,
+.jury-answer p {
+  margin: var(--s-2) 0 0;
+}

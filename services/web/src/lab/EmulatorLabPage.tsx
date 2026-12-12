@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { createRun, getEmulatorConfiguration, updateEmulatorConfiguration } from '../api/client'
 import type { EmulatorConfiguration, EmulatorSettings, Scenario } from '../api/types'
 import { Field } from '../components/Field'
@@ -7,12 +7,7 @@ import { State } from '../components/State'
 import { refreshRecent } from '../run/recent'
 import { formatNumber } from '../run/view'
 
-const modes = [
-  { value: 'healthy', name: 'Норма', description: 'Обрабатывает запросы без ограничения размером пула.' },
-  { value: 'reject', name: 'Отказы', description: 'Отвечает 503, когда все обработчики заняты.' },
-  { value: 'saturation', name: 'Насыщение', description: 'Запросы ждут в очереди, пока освободится обработчик.' },
-  { value: 'slow', name: 'Замедление', description: 'Запросы из очереди дополнительно задерживаются.' },
-] as const
+import { modes } from './modes'
 
 type LoadState =
   | { kind: 'loading' }
@@ -42,6 +37,7 @@ export function EmulatorLabPage({ desktop = false }: { desktop?: boolean }) {
     <div className={desktop ? 'page desktop-page desktop-lab' : 'page'}>
       <header className={desktop ? 'desktop-toolbar' : 'page-header'}>
         {desktop ? <h1 className="desktop-title">Лаборатория</h1> : <div><h1>Лаборатория</h1></div>}
+        <Link to="/lab/jury">Секретный эксперимент →</Link>
       </header>
       {state.kind === 'ready' ? <EmulatorForm initial={state.configuration} desktop={desktop} />
         : state.kind === 'loading' ? <State kind="loading" title="Загружаем настройки эмулятора…" />
