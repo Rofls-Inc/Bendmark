@@ -334,7 +334,7 @@ main {
   justify-content: space-between;
   gap: var(--s-2);
   margin-top: auto;
-  padding: var(--s-3) var(--s-2) var(--s-1);
+  padding: var(--s-3) 0 var(--s-1);
   color: var(--text-3);
   font-size: var(--fs-caption);
   border-top: 1px solid var(--line-2);
