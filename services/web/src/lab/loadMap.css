@@ -1,0 +1,79 @@
+.load-map .panel {
+  display: grid;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+  min-width: 0;
+}
+
+.map-scroll {
+  overflow-x: auto;
+}
+
+.load-map table {
+  width: 100%;
+  border-spacing: 6px;
+  border-collapse: separate;
+  table-layout: fixed;
+  min-width: 700px;
+}
+
+.load-map :is(th, td) {
+  padding: 0;
+  text-align: center;
+  border: none;
+}
+
+.load-map th {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.load-map th:first-child {
+  width: 56px;
+}
+
+.load-map .map-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 72px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--line-2);
+  background: var(--surface-2);
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.load-map button.map-cell {
+  font-size: 20px;
+}
+
+.load-map .map-cell[data-result] {
+  border: 1px solid currentColor;
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.load-map .map-cell[data-result="ok"] {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.load-map .map-cell:is([data-result="overload"], [data-result="errors"]) {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.load-map .map-cell:is([aria-pressed="true"], .measuring) {
+  color: var(--accent);
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.load-map .map-cell:is(:hover, :focus-visible) {
+  outline: 2px solid var(--accent);
+}

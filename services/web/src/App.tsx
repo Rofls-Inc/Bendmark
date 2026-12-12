@@ -9,6 +9,7 @@ import { RegressionSearch } from './regressions/RegressionSearch'
 import { refreshRecent, useRecentRuns } from './run/recent'
 import { formatNumber } from './run/view'
 import { ScenarioPage } from './scenario/ScenarioPage'
+import { LoadMapPage } from './lab/LoadMapPage'
 
 // Графики тяжёлые, грузим их только на странице прогона
 const RunPage = lazy(() => import('./run/RunPage').then((m) => ({ default: m.RunPage })))
@@ -30,6 +31,7 @@ export function App() {
           <Route path="/" element={<ScenarioPage key={location.key} desktop={desktop} />} />
           <Route path="/lab" element={<EmulatorLabPage desktop={desktop} />} />
           <Route path="/regressions" element={<RegressionSearch desktop={desktop} />} />
+          <Route path="/lab/map" element={<LoadMapPage desktop={desktop} />} />
           <Route path="/compare" element={
             <Suspense fallback={<div className="page"><State kind="loading" title="Загружаем…" /></div>}>
               <ComparePage desktop={desktop} />
