@@ -31,7 +31,6 @@
   --text-3: #99afa4;
   color: var(--text-2);
   --original-accent: var(--desktop-accent, var(--accent));
-  isolation: isolate;
   background: radial-gradient(ellipse at top right, #12382b, transparent 65%), var(--bg);
 }
 
@@ -45,13 +44,29 @@
   --desktop-accent: var(--gold);
 }
 
-:root[data-theme='new-year'] .desktop-layout .sidebar {
+:root[data-theme='new-year'] .brand {
+  color: var(--gold);
+}
+
+:root[data-theme='new-year'] :is(.recharts-wrapper, .plot-key-limit) {
+  --accent: var(--original-accent);
+}
+
+:root[data-decorations] .layout {
+  isolation: isolate;
+}
+
+:root[data-theme='light'] {
+  --snow-color: #668aa9;
+}
+
+:root[data-decorations] .desktop-layout .sidebar {
   --snowbank-inset: 9px;
   padding-inline: var(--snowbank-inset);
   padding-bottom: 0;
 }
 
-:root[data-theme='new-year'] .desktop-layout .sidebar-nav::after {
+:root[data-decorations] .desktop-layout .sidebar-nav::after {
   content: '';
   flex: 0 0 20px;
   margin: calc(6px - var(--s-5)) calc(-1 * var(--snowbank-inset)) 0;
@@ -67,30 +82,23 @@
     linear-gradient(172deg, #d5e5ee 20%, #7e9bad 56%, #b9cdd7 76%, #e4eef2);
 }
 
-:root[data-theme='new-year'] .brand {
-  color: var(--gold);
-}
-
-:root[data-theme='new-year'] :is(.recharts-wrapper, .plot-key-limit) {
-  --accent: var(--original-accent);
-}
-
-:root[data-theme='new-year'] .layout::before,
-:root[data-theme='new-year'] .layout::after {
+:root[data-decorations] .layout::before,
+:root[data-decorations] .layout::after {
   content: '';
   position: fixed;
   z-index: -1;
   pointer-events: none;
   --tile-height: 420px;
   inset: calc(-1 * var(--tile-height)) 0 0;
-  background: url('./snow.svg') center top / auto var(--tile-height) repeat;
+  background: var(--snow-color, white);
+  mask: url('./snow.svg') center top / auto var(--tile-height) repeat;
   opacity: .38;
   animation: snowfall 24s linear infinite;
 }
 
-:root[data-theme='new-year'] .layout::after {
+:root[data-decorations] .layout::after {
   --tile-height: 312px;
-  background-position: left 64px;
+  mask-position: left 64px;
   opacity: .21;
   animation-duration: 33s;
 }
@@ -100,12 +108,12 @@
   to { transform: translate3d(0, var(--tile-height), 0); }
 }
 
-:root[data-theme='new-year'] .sidebar-head {
+:root[data-decorations] .sidebar-head {
   padding-top: 40px;
 }
 
-:root[data-theme='new-year'] .sidebar::before,
-:root[data-theme='new-year'] .sidebar::after {
+:root[data-decorations] .sidebar::before,
+:root[data-decorations] .sidebar::after {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -114,7 +122,7 @@
   pointer-events: none;
 }
 
-:root[data-theme='new-year'] .sidebar::after {
+:root[data-decorations] .sidebar::after {
   background-image: url('./lights.svg');
   animation: garland-glow 3.8s ease-in-out infinite alternate;
 }
@@ -125,34 +133,34 @@
 }
 
 @media (max-width: 900px) {
-  :root[data-theme='new-year'] .sidebar:not(.open) .sidebar-head {
+  :root[data-decorations] .sidebar:not(.open) .sidebar-head {
     padding-top: 0;
   }
 
-  :root[data-theme='new-year'] .sidebar:not(.open)::before,
-  :root[data-theme='new-year'] .sidebar:not(.open)::after {
+  :root[data-decorations] .sidebar:not(.open)::before,
+  :root[data-decorations] .sidebar:not(.open)::after {
     display: none;
   }
 
-  :root[data-theme='new-year'] .sidebar.open .sidebar-nav {
+  :root[data-decorations] .sidebar.open .sidebar-nav {
     max-height: calc(100dvh - 100px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme='new-year'] .layout::before,
-  :root[data-theme='new-year'] .layout::after,
-  :root[data-theme='new-year'] .sidebar::after {
+  :root[data-decorations] .layout::before,
+  :root[data-decorations] .layout::after,
+  :root[data-decorations] .sidebar::after {
     animation: none;
   }
 }
 
 /* Небольшая шапочка над знаком Bendmark. */
-:root[data-theme='new-year'] .brand-mark {
+:root[data-decorations] .brand-mark {
   position: relative;
 }
 
-:root[data-theme='new-year'] .brand-mark::after {
+:root[data-decorations] .brand-mark::after {
   content: '';
   position: absolute;
   width: 26px;
@@ -165,7 +173,7 @@
 }
 
 @media (max-width: 900px) {
-  :root[data-theme='new-year'] .sidebar:not(.open) .brand-mark::after {
+  :root[data-decorations] .sidebar:not(.open) .brand-mark::after {
     top: -7px;
   }
 }

@@ -25,6 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
   delete document.documentElement.dataset.theme
+  document.documentElement.removeAttribute('data-decorations')
 })
 
 it('по умолчанию следит за темой системы', () => {
@@ -96,5 +97,69 @@ it('следит за системой при недоступном храни�
   await userEvent.click(screen.getByRole('radio', { name: 'Светлая' }))
   expectTheme('system', 'dark')
   changeSystemTheme(false)
+  expectTheme('system', 'light')
+})
+
+function decorationsSwitch() {
+  return screen.getByRole('switch', { name: 'Новогодние украшения' }) as HTMLButtonElement
+}
+
+function expectDecorations(enabled: boolean) {
+  expect(decorationsSwitch().getAttribute('aria-checked')).toBe(String(enabled))
+  expect(document.documentElement.hasAttribute('data-decorations')).toBe(enabled)
+}
+
+it.each(['light', 'dark'])('переключает украшения независимо от темы %s и сохраняет выбор', async (theme) => {
+  localStorage.setItem('bendmark.theme', theme)
+  const { unmount } = render(<ThemeSelect />)
+  expectDecorations(false)
+  await userEvent.click(decorationsSwitch())
+  expectDecorations(true)
+  expectTheme(theme, theme)
+  expect(localStorage.getItem('bendmark.theme')).toBe(theme)
+
+  unmount()
+  render(<ThemeSelect />)
+  expectDecorations(true)
+  await userEvent.click(decorationsSwitch())
+  expectDecorations(false)
+  expectTheme(theme, theme)
+  expect(localStorage.getItem('bendmark.decorations')).toBe('false')
+})
+
+it.each([false, true])('новогодняя тема не меняет настройку базовых тем (%s)', async (enabled) => {
+  localStorage.setItem('bendmark.theme', 'light')
+  localStorage.setItem('bendmark.decorations', String(enabled))
+  render(<ThemeSelect />)
+  expectDecorations(enabled)
+  await userEvent.click(screen.getByRole('radio', { name: 'Новогодняя' }))
+  expectDecorations(true)
+  expect(decorationsSwitch().disabled).toBe(true)
+  expect(localStorage.getItem('bendmark.decorations')).toBe(String(enabled))
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Тёмная' }))
+  expect(decorationsSwitch().disabled).toBe(false)
+  expectDecorations(enabled)
+})
+
+it('сохраняет украшения при смене системной палитры', async () => {
+  const changeSystemTheme = mockSystemTheme(false)
+  render(<ThemeSelect />)
+  await userEvent.click(decorationsSwitch())
+  expectTheme('system', 'light')
+  changeSystemTheme(true)
+  expectTheme('system', 'dark')
+  expectDecorations(true)
+})
+
+it('при заблокированном хранилище позволяет включить украшения до перезагрузки', async () => {
+  mockSystemTheme(false)
+  vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('Storage blocked', 'SecurityError')
+  })
+  render(<ThemeSelect />)
+  expectDecorations(false)
+  await userEvent.click(decorationsSwitch())
+  expectDecorations(true)
   expectTheme('system', 'light')
 })

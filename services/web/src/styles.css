@@ -329,9 +329,8 @@ main {
 }
 
 .theme-select {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   margin-top: auto;
   padding: var(--s-3) 0 var(--s-1);
@@ -340,8 +339,60 @@ main {
   border-top: 1px solid var(--line-2);
 }
 
-.theme-options {
+.theme-heading {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1);
+}
+
+.theme-heading .decorations-toggle {
+  gap: 6px;
+  height: 28px;
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+}
+
+.decorations-toggle:enabled:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.decorations-toggle[aria-checked='true'] svg {
+  color: var(--accent);
+}
+
+.decorations-track {
+  display: flex;
+  width: 28px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--text-3);
+}
+
+.decorations-track::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.decorations-toggle[aria-checked='true'] .decorations-track {
+  justify-content: flex-end;
+  background: var(--accent);
+}
+
+.decorations-toggle:disabled .decorations-track {
+  opacity: .65;
+}
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
   padding: 3px;
   background: var(--bg);
@@ -364,7 +415,6 @@ main {
 
 .theme-options label span {
   display: grid;
-  width: var(--h-control);
   height: var(--h-control);
   place-items: center;
   border: 1px solid transparent;
@@ -1501,8 +1551,8 @@ button:disabled:hover {
     overflow-y: auto;
   }
 
+  .theme-heading .decorations-toggle,
   .theme-options label span {
-    width: 44px;
     height: 44px;
   }
 

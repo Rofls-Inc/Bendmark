@@ -14,21 +14,32 @@ type Theme = typeof themes[number]['mode']
 
 // Эти значения также использует стартовый скрипт в index.html.
 const themeKey = 'bendmark.theme'
+const decorationsKey = 'bendmark.decorations'
 const darkPreference = '(prefers-color-scheme: dark)'
 
-function readTheme(): Theme {
+function readPreference(key: string) {
   try {
-    const saved = localStorage.getItem(themeKey)
-    return themes.find(({ mode }) => mode === saved)?.mode ?? 'system'
+    return localStorage.getItem(key)
   } catch {
-    // Хранилище может быть заблокировано настройками браузера.
-    return 'system'
+    return null
   }
+}
+
+function readTheme(): Theme {
+  const saved = readPreference(themeKey)
+  return themes.find(({ mode }) => mode === saved)?.mode ?? 'system'
 }
 
 export function ThemeSelect() {
   const [theme, setTheme] = useState(readTheme)
+  const [decorations, setDecorations] = useState(() => readPreference(decorationsKey) === 'true')
   const labelId = useId()
+  const isNewYear = theme === 'new-year'
+  const showDecorations = isNewYear || decorations
+
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-decorations', showDecorations)
+  }, [showDecorations])
 
   useLayoutEffect(() => {
     if (theme !== 'system') {
@@ -54,9 +65,33 @@ export function ThemeSelect() {
     }
   }
 
+  function toggleDecorations() {
+    const next = !decorations
+    setDecorations(next)
+    try {
+      localStorage.setItem(decorationsKey, String(next))
+    } catch {
+    }
+  }
+
   return (
     <div className="theme-select">
-      <span id={labelId}>Тема</span>
+      <div className="theme-heading">
+        <span id={labelId}>Тема</span>
+        <button type="button" className="decorations-toggle" role="switch"
+          aria-label="Новогодние украшения" aria-checked={showDecorations}
+          title={isNewYear ? 'В новогодней теме украшения всегда включены' : 'Новогодние украшения'}
+          disabled={isNewYear} onClick={toggleDecorations}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {[0, 60, 120].map((angle) => (
+              <path key={angle} transform={`rotate(${angle} 12 12)`} d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3" />
+            ))}
+          </svg>
+          <span>Украшения</span>
+          <span className="decorations-track" aria-hidden="true" />
+        </button>
+      </div>
       <div className="theme-options" role="radiogroup" aria-labelledby={labelId}>
         {themes.map(({ mode, label, caption, icon }) => (
           <label key={mode} title={label}>
