@@ -71,6 +71,7 @@ export function ThemeSelect() {
     try {
       localStorage.setItem(decorationsKey, String(next))
     } catch {
+      // Без доступа к хранилищу настройка действует до перезагрузки
     }
   }
 
