@@ -17,7 +17,7 @@ func startProxy(t *testing.T, upstream string, faults faultConfig) string {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- serve(listener, upstream, faults) }()
+	go func() { done <- serve(listener, upstream, newFaultState(faults)) }()
 	t.Cleanup(func() {
 		listener.Close()
 		if err := <-done; err != nil {

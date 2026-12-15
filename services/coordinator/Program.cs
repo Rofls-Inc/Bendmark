@@ -83,6 +83,13 @@ builder.Services.AddHttpClient(EmulatorLab.ClientName, client =>
     UseCookies = false,
 });
 builder.Services.AddSingleton<EmulatorLab>();
+builder.Services.AddHttpClient(nameof(ChaosLab), client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.MaxResponseContentBufferSize = 4096;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<ChaosLab>();
+builder.Services.AddHostedService(services => services.GetRequiredService<ChaosLab>());
 
 builder.Services.AddHttpClient<RunExplanationClient>(client =>
 {
@@ -123,6 +130,11 @@ var app = builder.Build();
 
 // Проверка живости для healthcheck в docker-compose.yml
 app.MapHealthChecks("/health");
+
+app.MapGet("/chaos", (ChaosLab lab, CancellationToken token) => lab.Control(null, token));
+app.MapPut("/chaos", (FaultSettings settings, ChaosLab lab, CancellationToken token) => lab.Control(settings, token));
+app.MapPost("/chaos/trials", (ChaosPlan plan, ChaosLab lab) => lab.Start(plan));
+app.MapPost("/chaos/trials/{id:guid}/stop", (Guid id, ChaosLab lab) => lab.Cancel(id));
 
 app.MapGet("/emulator/config", (EmulatorLab lab, CancellationToken token) => lab.ReadAsync(token));
 app.MapPut("/emulator/config", (HttpRequest request, EmulatorLab lab, RunStore store, CancellationToken token) =>
