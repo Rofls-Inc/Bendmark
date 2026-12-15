@@ -28,6 +28,7 @@ struct SendOutcome {
     bool success = false;
     long http_code = 0;
     std::string error;
+    bool timed_out = false;
 };
 
 class Sender {

@@ -68,6 +68,17 @@ message StepResult {
   // Both fields may be absent (old agents or scheduling windows shorter than 1 us).
   optional int64 load_started_unix_us = 10;
   optional int64 load_ended_unix_us = 11;
+  // Up to 128 longest-per-interval samples per agent. Absent on older agents.
+  repeated RequestSample request_samples = 12;
+}
+
+// Monotonic offsets from this agent's step start, in microseconds.
+message RequestSample {
+  int64 scheduled_us = 1;
+  int64 started_us = 2;
+  int64 finished_us = 3;
+  uint32 http_code = 4;
+  bool timed_out = 5;
 }
 
 message LatencyPercentiles {

@@ -161,6 +161,14 @@ grpc::Status AgentServiceImpl::Run(grpc::ServerContext* ctx,
             out->set_load_ended_unix_us(sr.load_ended_unix_us);
         }
 
+        for (const auto& sample : sr.samples) {
+            auto* trace = out->add_request_samples();
+            trace->set_scheduled_us(sample.scheduled_us);
+            trace->set_started_us(sample.started_us);
+            trace->set_finished_us(sample.finished_us);
+            trace->set_http_code(sample.http_code);
+            trace->set_timed_out(sample.timed_out);
+        }
         writer->Write(resp);
     };
 

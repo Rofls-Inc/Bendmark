@@ -30,6 +30,13 @@ void test_indexes_and_fractional_duration() {
     if (results.size() != 3) return;
 
     for (size_t i = 0; i < results.size(); ++i) {
+        test::expect_eq_long(results[i].samples.size(), results[i].request_count,
+                             "low rate preserves every sent request");
+        for (const auto& s : results[i].samples) {
+            test::expect(s.scheduled_us >= 0 && s.scheduled_us <= s.started_us &&
+                         s.started_us <= s.finished_us, "monotonic trace offsets");
+            test::expect(s.http_code == 200 && !s.timed_out, "successful HTTP trace");
+        }
         test::expect_eq_long(results[i].index,
                              static_cast<long long>(i + 1),
                              "index sequential from 1");

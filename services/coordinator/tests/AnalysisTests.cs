@@ -34,6 +34,27 @@ public class AnalysisTests
     private static string Message(JsonElement analysis) => analysis.GetProperty("message").GetString()!;
 
     [Fact]
+    public async Task Request_samples_are_fetched_separately_by_step()
+    {
+        await using var factory = new CoordinatorFactory();
+        var (client, id) = await StartRunAsync(factory, 100, 150);
+        factory.Agent.SendStep(TestData.Step(1, 100) with
+        {
+            RequestSamples = [new RequestSampleDto(1, 5, 10, 25, 200, false)]
+        });
+        factory.Agent.SendStep(TestData.Step(2, 150, 6750));
+        factory.Agent.Finish();
+        var run = await Api.WaitForAsync(client, id, r => Api.Status(r) == "completed");
+        Assert.False(run.GetProperty("steps")[0].TryGetProperty("request_samples", out _));
+        var samples = await client.GetFromJsonAsync<JsonElement>($"/runs/{id}/steps/1/samples");
+        Assert.Equal(10, samples[0].GetProperty("started_us").GetInt64());
+        var legacy = await client.GetFromJsonAsync<JsonElement>($"/runs/{id}/steps/2/samples");
+        Assert.Equal(0, legacy.GetArrayLength());
+        using var missing = await client.GetAsync($"/runs/{id}/steps/3/samples");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task Found_limit_is_shown_in_run()
     {
         await using var factory = new CoordinatorFactory();

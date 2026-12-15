@@ -15,8 +15,14 @@ public sealed record ErrorsDto
     [JsonPropertyName("rate_percent")] public required double RatePercent { get; init; }
 }
 
+public sealed record RequestSampleDto(int Agent, long ScheduledUs, long StartedUs, long FinishedUs,
+    uint HttpCode, bool TimedOut);
+
 public sealed record StepResultDto
 {
+    // Loaded separately, never sent to the analyzer or explanation service.
+    [JsonIgnore] public IReadOnlyList<RequestSampleDto>? RequestSamples { get; init; }
+
     [JsonPropertyName("index")] public required uint Index { get; init; }
     [JsonPropertyName("target_rps")] public required double TargetRps { get; init; }
     [JsonPropertyName("duration_seconds")] public required double DurationSeconds { get; init; }

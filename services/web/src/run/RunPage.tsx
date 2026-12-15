@@ -7,6 +7,7 @@ import { PerformanceChart } from '../components/PerformanceChart'
 import { State } from '../components/State'
 import { StatusBadge } from '../components/StatusBadge'
 import { StepsTable } from '../components/StepsTable'
+import { PhotoFinish } from './PhotoFinish'
 import { StopButton } from '../components/StopButton'
 import { ExplanationPanel } from './ExplanationPanel'
 import { ExperimentResult } from './ExperimentResult'
@@ -369,6 +370,7 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
               <StepsTable steps={steps} analysis={analysis} fullStepLabel={desktop}
                 selectedStepIndex={selectedStepIndex} />
             </section>
+            <PhotoFinish key={run.id} runId={run.id} steps={steps} />
           </div>
           <div className="column">
             {desktop

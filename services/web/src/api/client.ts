@@ -102,6 +102,21 @@ export async function stopRun(id: string): Promise<{ run: Run; pending: boolean 
 }
 
 // result.json для анализатора: есть только у completed и aborted
+export interface RequestSample {
+  agent: number
+  scheduled_us: number
+  started_us: number
+  finished_us: number
+  http_code: number
+  timed_out: boolean
+}
+
+export async function getRequestSamples(id: string, index: number, signal: AbortSignal): Promise<RequestSample[]> {
+  const response = await request(`${BASE}/runs/${encodeURIComponent(id)}/steps/${index}/samples`, { signal })
+  if (!response.ok) throw await toError(response)
+  return response.json()
+}
+
 export function resultUrl(id: string): string {
   return `${BASE}/runs/${encodeURIComponent(id)}/result`
 }

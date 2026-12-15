@@ -119,6 +119,10 @@ public static class StepMerger
         {
             LoadStartedUnixUs = hasCommonWindow ? loadStart : null,
             LoadEndedUnixUs = hasCommonWindow ? loadEnd : null,
+            RequestSamples = parts.Any(p => p.RequestSamples is { Count: > 0 })
+                ? parts.SelectMany((part, i) => (part.RequestSamples ?? []).Select(s => s with { Agent = i + 1 }))
+                    .OrderBy(s => s.ScheduledUs).ToArray()
+                : null,
         };
     }
 }

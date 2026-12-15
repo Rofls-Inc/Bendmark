@@ -155,6 +155,11 @@ public sealed class GrpcAgentRunner : IAgentRunner
         {
             LoadStartedUnixUs = hasLoadWindow ? step.LoadStartedUnixUs : null,
             LoadEndedUnixUs = hasLoadWindow ? step.LoadEndedUnixUs : null,
+            RequestSamples = step.RequestSamples.Count == 0 ? null : step.RequestSamples
+                .Where(s => s.ScheduledUs >= 0 && s.StartedUs >= s.ScheduledUs && s.FinishedUs >= s.StartedUs)
+                .Take(128)
+                .Select(s => new RequestSampleDto(1, s.ScheduledUs, s.StartedUs, s.FinishedUs, s.HttpCode, s.TimedOut))
+                .ToArray(),
         };
     }
 }
