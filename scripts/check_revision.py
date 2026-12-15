@@ -13,6 +13,7 @@ from collections import deque
 from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
+from statistics import median
 from uuid import UUID, uuid4
 
 from compose_smoke import SmokeError, request_json, require, wait_for_analysis
@@ -133,7 +134,8 @@ def assess_run(run, scenario):
     return status, f"p99 на {scenario.target_rps:g} запр/с: {p99:g} мс", p99
 
 
-def measure(api, scenario, commit, output, result, on_attempt):
+def measure(api, scenario, commit, output, result, on_attempt, *, repeat_all=False):
+    samples = []
     for number in range(1, MAX_ATTEMPTS + 1):
         run = collect_run(api, scenario)
         report = output / f"run-{number}.json"
@@ -144,8 +146,19 @@ def measure(api, scenario, commit, output, result, on_attempt):
         if on_attempt is not None:
             on_attempt(report.name, status, reason, p99)
         print(f"Прогон {number}. {reason}. Отчёт: {report}", flush=True)
-        if status != "insufficient_data":
+        if status == "insufficient_data":
+            if repeat_all:
+                break
+            continue
+        if not repeat_all:
             break
+        samples.append(p99)
+    if repeat_all:
+        result["samples_ms"] = samples
+        if len(samples) == MAX_ATTEMPTS:
+            value = median(samples)
+            result.update(status="slowdown" if value > scenario.threshold_ms else "normal",
+                          reason=f"Медиана p99: {value:g} мс", p99_ms=value)
 
 
 def compose_stage(compose, env, output, args, failure, timeout, *, retry_registry=False):
@@ -173,7 +186,7 @@ def compose_stage(compose, env, output, args, failure, timeout, *, retry_registr
             log.flush()
 
 
-def check_revision(project, scenario, commit, output, result, on_attempt):
+def check_revision(project, scenario, commit, output, result, on_attempt, *, repeat_all=False):
     checkpoint()
     docker = subprocess.run(
         ["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=15,
@@ -199,7 +212,7 @@ def check_revision(project, scenario, commit, output, result, on_attempt):
                 [*compose, "port", "coordinator", "5080"], cwd=ROOT, env=env, text=True, timeout=15,
             ).strip()
             require(address.startswith("127.0.0.1:"), f"Не найден локальный порт координатора: {address}")
-            measure(f"http://{address}", scenario, commit, output, result, on_attempt)
+            measure(f"http://{address}", scenario, commit, output, result, on_attempt, repeat_all=repeat_all)
         finally:
             try:
                 subprocess.run([*compose, "down", "--volumes", "--rmi", "local"],
@@ -208,7 +221,7 @@ def check_revision(project, scenario, commit, output, result, on_attempt):
                 print(f"Не удалось удалить временный стенд {compose[3]}: {error}", file=sys.stderr)
 
 
-def verify_revision(project, scenario, commit, output, on_attempt=None):
+def verify_revision(project, scenario, commit, output, on_attempt=None, *, repeat_all=False):
     result = {
         "commit": commit,
         "status": "insufficient_data",
@@ -218,7 +231,7 @@ def verify_revision(project, scenario, commit, output, on_attempt=None):
         "reports": [],
     }
     try:
-        check_revision(project, scenario, commit, output, result, on_attempt)
+        check_revision(project, scenario, commit, output, result, on_attempt, repeat_all=repeat_all)
     except (OSError, SmokeError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as error:
         result.update(status="insufficient_data", reason=str(error), p99_ms=None)
     result["logs"] = [name for name in ("build.log", "startup.log") if (output / name).is_file()]
