@@ -8,6 +8,7 @@ import './desktop-scenario.css'
 import './desktop-live.css'
 import './desktop-compare.css'
 import './desktop-lab.css'
+import './new-year.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

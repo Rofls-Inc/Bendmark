@@ -164,20 +164,16 @@
 }
 
 .desktop-layout .theme-select {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
-  padding: 10px 5px 3px;
+  gap: 3px;
+  padding: 6px 5px 3px;
 }
 
-.desktop-layout .theme-select > span {
+.desktop-layout .theme-heading > span {
   color: var(--desktop-text);
   font-weight: 550;
 }
 
 .desktop-layout .theme-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
   padding: 4px;
   border-radius: 9px;
@@ -185,7 +181,6 @@
 }
 
 .desktop-layout .theme-options label span {
-  width: auto;
   height: 41px;
   gap: 2px;
   padding: 4px 2px;
@@ -209,8 +204,8 @@
 
 .desktop-layout[data-sidebar-collapsed] :is(
   .brand, .sidebar .nav-label, .sidebar .recent-name, .sidebar .recent-meta,
-  .sidebar .nav-group, .sidebar .nav-note:not(.error), .theme-select > span,
-  .theme-options .theme-option-caption
+  .sidebar .nav-group, .sidebar .nav-note:not(.error), .theme-heading > span,
+  .decorations-toggle span, .theme-options .theme-option-caption
 ) {
   display: none;
 }
@@ -231,6 +226,15 @@
 .desktop-layout[data-sidebar-collapsed] .theme-select {
   justify-items: center;
   padding-inline: 0;
+}
+
+.desktop-layout[data-sidebar-collapsed] .decorations-toggle {
+  width: 34px;
+  justify-content: center;
+}
+
+.desktop-layout[data-sidebar-collapsed] .decorations-toggle[aria-checked='true'] {
+  background: var(--accent-soft);
 }
 
 .desktop-layout[data-sidebar-collapsed] .theme-options {
@@ -282,28 +286,24 @@
   outline: none;
 }
 
+.desktop-layout > main {
+  container-type: inline-size;
+}
+
 .desktop-toolbar {
+  align-self: center;
+  inline-size: 100cqi;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-2);
   min-height: 52px;
-  margin: 0 calc(-1 * var(--desktop-inset)) var(--s-2);
-  padding: var(--s-2) var(--desktop-inset);
+  margin-bottom: var(--s-2);
+  padding-block: var(--s-2);
+  padding-inline: calc(var(--desktop-inset) + max(0px, (100cqi - var(--desktop-page-max)) / 2));
   border-bottom: 1px solid var(--desktop-line);
   background: var(--desktop-sidebar);
-}
-
-main:has(> .desktop-report) {
-  container-type: inline-size;
-}
-
-.desktop-report .report-toolbar {
-  align-self: center;
-  inline-size: 100cqi;
-  margin-inline: 0;
-  padding-inline: calc(var(--desktop-inset) + max(0px, (100cqi - var(--desktop-page-max)) / 2));
 }
 
 .desktop-title {

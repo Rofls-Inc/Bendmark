@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="226" height="48" viewBox="0 0 226 48">
+  <defs>
+    <linearGradient id="pine" x2="0" y2="1">
+      <stop stop-color="#103628"/>
+      <stop offset="1" stop-color="#1b5439"/>
+    </linearGradient>
+    <radialGradient id="red" cx=".35" cy=".24" r=".78">
+      <stop stop-color="#ff998b"/>
+      <stop offset=".36" stop-color="#d94f55"/>
+      <stop offset=".88" stop-color="#921c29"/>
+      <stop offset="1" stop-color="#cc5547"/>
+    </radialGradient>
+    <radialGradient id="gold" cx=".34" cy=".25" r=".8">
+      <stop stop-color="#fffad5"/>
+      <stop offset=".4" stop-color="#f8d37a"/>
+      <stop offset=".86" stop-color="#ab6e25"/>
+      <stop offset="1" stop-color="#ffd890"/>
+    </radialGradient>
+
+    <g id="sprig" fill="none" stroke="currentColor" stroke-linecap="round">
+      <path d="M0 0Q11 4 25 0M3 1l8-6M6 1l10-6M10 1l9-5M14 1l9-4M18 1l8-3
+               M2 1l7 6M6 2l8 5M10 2l8 4M14 2l8 3M18 1l7 2" stroke-width="1.5"/>
+      <path d="M7 1l6-3M12 1l8-2M7 2l9 3M14 2l9 1" stroke="#88b67c" opacity=".6"/>
+    </g>
+    <g id="branch">
+      <use href="#sprig" transform="rotate(71)" color="#1e573b"/>
+      <use href="#sprig" transform="rotate(48)" color="#2a7551"/>
+      <use href="#sprig" transform="rotate(22)" color="#489065"/>
+      <use href="#sprig" transform="rotate(-8)" color="#286047"/>
+    </g>
+    <g id="bough">
+      <use href="#branch" x="0" y="1"/>
+      <use href="#branch" x="20" y="4"/>
+      <use href="#branch" transform="translate(52 3) scale(-1 1)"/>
+      <use href="#branch" x="51" y="1"/>
+      <use href="#branch" transform="translate(89 4) scale(-1 1)"/>
+      <use href="#branch" transform="translate(110 1) scale(-1 1)"/>
+    </g>
+
+    <path id="tinsel" d="M0 10Q56 38 113 10Q170 38 226 10" fill="none"/>
+    <g id="ball">
+      <path d="M0-19V-7" stroke="#e8c477" stroke-width=".8"/>
+      <rect x="-2.5" y="-8.5" width="5" height="4" rx=".8" fill="#e8c477"/>
+      <circle r="7"/>
+      <path d="M-6.7 1Q0 6 6.7 1" fill="none" stroke="#ffe8ae" stroke-width=".8"/>
+      <ellipse cx="-2.5" cy="-3.4" rx="1.7" ry="1" fill="white" opacity=".7" transform="rotate(-32 -2.5 -3.4)"/>
+    </g>
+    <path id="spark" fill="#fff3ba" d="M0-4 1-1 4 0 1 1 0 4-1 1-4 0-1-1Z"/>
+  </defs>
+
+  <path fill="url(#pine)" d="M0 0H226V17Q170 29 113 15Q56 29 0 17Z"/>
+  <use href="#bough"/>
+  <use href="#bough" transform="translate(226 0) scale(-1 1)"/>
+  <use href="#tinsel" stroke="#916320" stroke-width="2.6"/>
+  <use href="#tinsel" stroke="#f8c962" stroke-width="4" stroke-dasharray="1 2 1.5 2"/>
+  <use href="#tinsel" stroke="#fff1b1" stroke-width="1.5" stroke-dasharray="1 3" stroke-linecap="round"/>
+  <use href="#spark" x="20" y="18"/>
+  <use href="#spark" x="73" y="23"/>
+  <use href="#spark" x="113" y="10"/>
+  <use href="#spark" x="154" y="23"/>
+  <use href="#spark" x="206" y="18"/>
+
+  <use href="#ball" transform="translate(33 32)" fill="url(#red)"/>
+  <use href="#ball" transform="translate(72 11) scale(.66)" fill="url(#gold)"/>
+  <use href="#ball" transform="translate(113 34) scale(1.13)" fill="url(#gold)"/>
+  <use href="#ball" transform="translate(154 11) scale(.66)" fill="url(#red)"/>
+  <use href="#ball" transform="translate(193 32)" fill="url(#red)"/>
+</svg>
