@@ -145,6 +145,7 @@ public:
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 
         CURLcode rc = curl_easy_perform(curl);
+        out.timed_out = rc == CURLE_OPERATION_TIMEDOUT;
 
         if (rc == CURLE_OK) {
             long code = 0;

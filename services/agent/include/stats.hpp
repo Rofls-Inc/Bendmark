@@ -10,6 +10,12 @@ struct StepConfig {
     double duration_seconds = 0.0;
 };
 
+struct RequestSample {
+    std::int64_t scheduled_us, started_us, finished_us;
+    long http_code;
+    bool timed_out;
+};
+
 struct StepResult {
     int index = 0;
     double target_rps = 0.0;
@@ -25,6 +31,7 @@ struct StepResult {
     long long successful_completed_in_step = 0;
     std::int64_t load_started_unix_us = 0;
     std::int64_t load_ended_unix_us = 0;
+    std::vector<RequestSample> samples;
 };
 
 struct RequestResult {
@@ -40,6 +47,7 @@ struct RunResult {
     long long successful_completed_in_step = 0;
     std::int64_t load_started_unix_us = 0;
     std::int64_t load_ended_unix_us = 0;
+    std::vector<RequestSample> samples;
 };
 
 double percentile_ms(const std::vector<long>& sorted_us, int p_permille);

@@ -307,12 +307,25 @@ public sealed class RunStore
                 return false;
 
             Execute(connection, """
-                INSERT INTO steps (run_id, position, step)
-                VALUES ($id, (SELECT COUNT(*) FROM steps WHERE run_id = $id), $step)
+                INSERT INTO steps (run_id, position, step, samples)
+                VALUES ($id, (SELECT COUNT(*) FROM steps WHERE run_id = $id), $step, $samples)
                 """,
                 ("$id", id.ToString()),
+                ("$samples", Serialize(step.RequestSamples)),
                 ("$step", JsonSerializer.Serialize(step, Json)));
             return true;
+        }
+    }
+
+    public RequestSampleDto[]? GetRequestSamples(Guid id, int index)
+    {
+        lock (_gate)
+        {
+            using var connection = Open();
+            var json = Scalar<string>(connection,
+                "SELECT COALESCE(samples, '[]') FROM steps WHERE run_id = $id AND position = $pos",
+                ("$id", id.ToString()), ("$pos", index - 1));
+            return json is null ? null : JsonSerializer.Deserialize<RequestSampleDto[]>(json, Json);
         }
     }
 
@@ -408,6 +421,8 @@ public sealed class RunStore
     // Старые прогоны шли на одном агенте и не собирали телеметрию.
     private static void AddRunColumns(SqliteConnection connection)
     {
+        if (Scalar<long>(connection, "SELECT COUNT(*) FROM pragma_table_info('steps') WHERE name = 'samples'") == 0)
+            Execute(connection, "ALTER TABLE steps ADD COLUMN samples TEXT");
         if (Scalar<long>(connection, "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'agent_count'") == 0)
             Execute(connection, "ALTER TABLE runs ADD COLUMN agent_count INTEGER NOT NULL DEFAULT 1");
         if (Scalar<long>(connection, "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'telemetry_enabled'") == 0)

@@ -35,6 +35,7 @@ StepResult compute_step_result(int index, const StepConfig& step, const RunResul
     s.successful_completed_in_step = run.successful_completed_in_step;
     s.load_started_unix_us = run.load_started_unix_us;
     s.load_ended_unix_us = run.load_ended_unix_us;
+    s.samples = run.samples;
 
     std::vector<long> latencies;
     latencies.reserve(run.requests.size());
@@ -136,7 +137,13 @@ RunResult run_one_step(const HttpRequest& request,
     std::vector<std::thread> workers;
     int outstanding = 0;
     bool stopping = false;
-    std::chrono::steady_clock::time_point end_time;
+    std::chrono::steady_clock::time_point start_time, end_time;
+    // Keep the longest request in each equal interval of planned send times.
+    constexpr std::size_t slots = 128;
+    std::vector<RequestSample> samples(slots, RequestSample{-1, 0, 0, 0, false});
+    const auto offset = [&](auto t) {
+        return std::chrono::duration_cast<std::chrono::microseconds>(t - start_time).count();
+    };
 
     const int concurrency = compute_workers(step, opt);
 
@@ -154,6 +161,7 @@ RunResult run_one_step(const HttpRequest& request,
                         ready.pop_front();
                     }
 
+                    const auto started = std::chrono::steady_clock::now();
                     SendOutcome outcome = sender->send(request, timeout, stop);
                     auto end = std::chrono::steady_clock::now();
 
@@ -168,6 +176,15 @@ RunResult run_one_step(const HttpRequest& request,
                         std::lock_guard<std::mutex> lk(results_mtx);
                         if (r.success && end <= end_time) {
                             ++out.successful_completed_in_step;
+                        }
+                        const auto slot = std::min<std::size_t>(slots - 1,
+                            std::chrono::duration<double>(scheduled_at - start_time).count()
+                                / step.duration_seconds * slots);
+                        auto& sample = samples[slot];
+                        if (sample.scheduled_us < 0 ||
+                            offset(end) - offset(scheduled_at) > sample.finished_us - sample.scheduled_us) {
+                            sample = {offset(scheduled_at), offset(started), offset(end),
+                                      r.http_code, outcome.timed_out};
                         }
                         out.requests.push_back(std::move(r));
                     }
@@ -193,7 +210,7 @@ RunResult run_one_step(const HttpRequest& request,
     }
 
     const auto interval = std::chrono::duration<double>(1.0 / step.target_rps);
-    const auto start_time = std::chrono::steady_clock::now();
+    start_time = std::chrono::steady_clock::now();
     const auto utc_start = std::chrono::system_clock::now();
     out.load_started_unix_us = std::chrono::duration_cast<std::chrono::microseconds>(
         utc_start.time_since_epoch()).count();
@@ -237,6 +254,8 @@ RunResult run_one_step(const HttpRequest& request,
     }
     work_cv.notify_all();
     for (auto& w : workers) w.join();
+    for (const auto& sample : samples)
+        if (sample.scheduled_us >= 0) out.samples.push_back(sample);
 
     return out;
 }

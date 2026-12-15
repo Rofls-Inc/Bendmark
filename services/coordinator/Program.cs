@@ -201,6 +201,9 @@ app.MapPost("/runs/{id:guid}/experiment", async (Guid id, ExperimentRequest requ
         await lab.StartExperimentAsync(baseline, request.Parameter, agents.Count, store, queue, token);
 });
 
+app.MapGet("/runs/{id:guid}/steps/{index:int}/samples", (Guid id, int index, RunStore store) =>
+    index > 0 && store.GetRequestSamples(id, index) is { } samples ? Results.Ok(samples) : Results.NotFound());
+
 app.MapPost("/runs/{id:guid}/stop", async (Guid id, RunExecutor executor, CancellationToken cancellationToken) =>
 {
     var (outcome, run) = await executor.StopAsync(id, cancellationToken);

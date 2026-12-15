@@ -1,0 +1,64 @@
+.finish label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 0 0;
+}
+.finish .panel-head, .finish-summary, .finish-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.finish-summary {
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.finish-wait::before, .finish-http::before {
+  content: '';
+  display: inline-block;
+  margin-right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--warn);
+}
+.finish-http::before { background: var(--accent); }
+.finish-list { max-height: 340px; overflow: auto; }
+.finish .finish-line {
+  display: grid;
+  grid-template-columns: 44px 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+.finish button.finish-line:is(:hover, [aria-pressed=true]) {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.finish-track {
+  position: relative;
+  height: 10px;
+  background: var(--line-1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.finish-track i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: var(--warn);
+}
+.finish-track i + i { background: var(--accent); min-width: 2px; }
