@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [dev, main]
     paths:
+      - "action.yml"
+      - "scripts/regression/application.yml"
       - "services/emulator/**"
       - "scripts/performance_gate.py"
       - "scripts/test_performance_gate.py"
@@ -32,6 +34,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  action-smoke:
+    if: github.event_name == 'pull_request'
+    name: Test reusable action
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./
+        id: bendmark
+        with:
+          context: services/emulator
+          endpoint: /work
+          target-rps: "12"
+          duration: "5"
+      - name: Check action output
+        env:
+          STATUS: ${{ steps.bendmark.outputs.status }}
+        run: test "$STATUS" = passed
+
   compare:
     name: Compare emulator p99
     runs-on: ubuntu-latest

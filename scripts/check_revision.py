@@ -89,8 +89,12 @@ def export_source(project, commit, directory):
         check=True,
     )
     subprocess.run(["tar", "-xf", str(archive), "-C", str(source)], check=True)
-    source = source / project.source_path
-    require((source / "Dockerfile").is_file(), "В этом коммите нет Dockerfile цели")
+    context = source / project.source_path
+    require(context.resolve().is_relative_to(source.resolve()), "Контекст находится вне репозитория")
+    source = context
+    dockerfile = source / project.dockerfile
+    require(dockerfile.resolve().is_relative_to(source.resolve()) and dockerfile.is_file(),
+            "В этом коммите нет Dockerfile внутри контекста сборки")
     return source
 
 
@@ -195,12 +199,19 @@ def check_revision(project, scenario, commit, output, result, on_attempt, *, rep
     checkpoint()
     with tempfile.TemporaryDirectory(prefix="bendmark-revision-source-") as name:
         source = export_source(project, commit, Path(name))
-        env = {**os.environ, "REVISION_SOURCE": str(source), "OPENAI_API_KEY": ""}
+        env = {**os.environ, "REVISION_SOURCE": str(source), "OPENAI_API_KEY": "",
+               "REVISION_DOCKERFILE": project.dockerfile}
         compose = [
             "docker", "compose", "-p", f"bendmark-revision-{uuid4().hex}",
             "-f", str(ROOT / "docker-compose.yml"), "-f", str(COMPOSE_DIR / "stand.yml"),
-            "-f", str(project.compose_file), "--profile", project.id,
+            "-f", str(project.compose_file),
         ]
+        if project.app_env:
+            overrides = Path(name) / "environment.json"
+            environment = [line.replace("$", "$$") for line in project.app_env]
+            save_json(overrides, {"services": {project.id: {"environment": environment}}})
+            compose.extend(["-f", str(overrides)])
+        compose.extend(["--profile", project.id])
         try:
             services = ["coordinator", project.id]
             compose_stage(compose, env, output / "build.log", ["build", "--with-dependencies", *services],
@@ -208,6 +219,23 @@ def check_revision(project, scenario, commit, output, result, on_attempt, *, rep
             compose_stage(compose, env, output / "startup.log",
                           ["up", "--no-build", "-d", "--wait", "--wait-timeout", "180", *services],
                           "Стенд не прошёл проверку готовности", 240)
+            if project.id == "application":
+                # The application image can be distroless. Probe it from the analyzer.
+                probe = """import sys, time, urllib.request
+for attempt in range(30):
+    try:
+        with urllib.request.urlopen(sys.argv[1], timeout=2) as response:
+            print(response.status)
+            break
+    except OSError as error:
+        print(error)
+        time.sleep(1)
+else:
+    sys.exit(1)
+"""
+                compose_stage(compose, env, output / "probe.log",
+                              ["exec", "-T", "analyzer", "python", "-c", probe, scenario.payload["target"]["url"]],
+                              "Приложение не отвечает на контрольный GET", 100)
             address = subprocess.check_output(
                 [*compose, "port", "coordinator", "5080"], cwd=ROOT, env=env, text=True, timeout=15,
             ).strip()
@@ -234,7 +262,7 @@ def verify_revision(project, scenario, commit, output, on_attempt=None, *, repea
         check_revision(project, scenario, commit, output, result, on_attempt, repeat_all=repeat_all)
     except (OSError, SmokeError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as error:
         result.update(status="insufficient_data", reason=str(error), p99_ms=None)
-    result["logs"] = [name for name in ("build.log", "startup.log") if (output / name).is_file()]
+    result["logs"] = [name for name in ("build.log", "startup.log", "probe.log") if (output / name).is_file()]
     save_json(output / "result.json", result)
     return result
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from check_revision import measure
-from performance_gate import compare, main, markdown
+from performance_gate import application_profile, compare, main, markdown
 from regression_profiles import PROJECTS
 
 
@@ -16,16 +16,41 @@ def revision(p99, status="normal"):
 
 
 class PerformanceGateTests(unittest.TestCase):
+    def test_external_application_has_a_local_target_and_increasing_load(self):
+        project = application_profile(Path.cwd(), "ci/Dockerfile", 3000, "/api/products", 3, 10,
+                                      "./shop", "DB=Data Source=/tmp/test.db\nDEBUG=0")
+        self.assertEqual(project.source_path, "shop")
+        self.assertEqual(project.dockerfile, "ci/Dockerfile")
+        self.assertEqual(project.app_env, ("DB=Data Source=/tmp/test.db", "DEBUG=0"))
+        workload = project.scenarios["get"].payload
+        self.assertEqual(workload["target"], {"method": "GET", "url": "http://application:3000/api/products"})
+        self.assertEqual(workload["steps"], [{"target_rps": 2, "duration_seconds": 4},
+                                              {"target_rps": 3, "duration_seconds": 10}])
+
+    def test_invalid_action_inputs_fail_before_build(self):
+        defaults = dict(repo=Path.cwd(), dockerfile="Dockerfile", port=8080, endpoint="/", rps=30, duration=5)
+        for invalid in [{"endpoint": "https://example.org"}, {"endpoint": "//example.org"},
+                        {"dockerfile": "../Dockerfile"}, {"context": "/tmp"}, {"context": "../shop"},
+                        {"app_env": "HOME"}, {"port": 65536}, {"rps": 1}, {"duration": 0}]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                application_profile(**(defaults | invalid))
+
+    def test_custom_relative_threshold(self):
+        self.assertEqual(compare(revision(100), revision(120), 20)["status"], "regression")
+        self.assertEqual(compare(revision(100), revision(120), 30)["status"], "passed")
+
     def test_ci_writes_summary_and_machine_readable_verdict(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             summary = root / "summary.txt"
-            with (patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}),
+            output = root / "outputs.txt"
+            with (patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": str(output)}),
                   patch("sys.argv", ["gate", "--output-dir", name, "--", "base", "head"]),
                   patch("performance_gate.resolve_commit", side_effect=["a", "b"]),
                   patch("performance_gate.verify_revision", side_effect=[revision(50), revision(52)])):
                 self.assertEqual(main(), 0)
             self.assertIn("+4.0%", summary.read_text(encoding="utf-8"))
+            self.assertEqual(output.read_text(encoding="utf-8"), "status=passed\ngrowth=4.0\n")
             report = next(root.glob("comparison-*/comparison.json"))
             self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["status"], "passed")
 
