@@ -2,6 +2,7 @@ import { Suspense, lazy, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import type { RunSummary } from './api/types'
 import { Logo } from './components/Logo'
+import { InvestigationPage } from './run/InvestigationPage'
 import { State } from './components/State'
 import { ThemeSelect } from './components/ThemeSelect'
 import { EmulatorLabPage } from './lab/EmulatorLabPage'
@@ -39,6 +40,7 @@ export function App() {
               <ComparePage desktop={desktop} />
             </Suspense>
           } />
+          <Route path="/runs/:id/investigation" element={<InvestigationPage desktop={desktop} />} />
           <Route
             path="/runs/:id"
             element={
