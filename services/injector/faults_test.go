@@ -73,7 +73,7 @@ func TestResetCancelsPendingResponseDelay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 	var destination bytes.Buffer
-	writer := delayedWriter{destination: &destination, faults: faultConfig{delay: time.Second}, context: ctx}
+	writer := delayedWriter{destination: &destination, live: newFaultState(faultConfig{delay: time.Second}), context: ctx}
 	started := time.Now()
 	n, err := writer.Write([]byte("response"))
 	if !errors.Is(err, context.DeadlineExceeded) || n != 0 || destination.Len() != 0 {

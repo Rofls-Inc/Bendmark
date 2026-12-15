@@ -2,6 +2,7 @@ import { Suspense, lazy, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import type { RunSummary } from './api/types'
 import { Logo } from './components/Logo'
+import { InvestigationPage } from './run/InvestigationPage'
 import { State } from './components/State'
 import { ThemeSelect } from './components/ThemeSelect'
 import { EmulatorLabPage } from './lab/EmulatorLabPage'
@@ -11,6 +12,7 @@ import { refreshRecent, useRecentRuns } from './run/recent'
 import { formatNumber } from './run/view'
 import { ScenarioPage } from './scenario/ScenarioPage'
 import { LoadMapPage } from './lab/LoadMapPage'
+import { ChaosPage } from './chaos/ChaosPage'
 
 // Графики тяжёлые, грузим их только на странице прогона
 const RunPage = lazy(() => import('./run/RunPage').then((m) => ({ default: m.RunPage })))
@@ -34,11 +36,13 @@ export function App() {
           <Route path="/lab/jury/:id?" element={<JuryPage desktop={desktop} />} />
           <Route path="/regressions" element={<RegressionSearch desktop={desktop} />} />
           <Route path="/lab/map" element={<LoadMapPage desktop={desktop} />} />
+          <Route path="/chaos" element={<ChaosPage desktop={desktop} />} />
           <Route path="/compare" element={
             <Suspense fallback={<div className="page"><State kind="loading" title="Загружаем…" /></div>}>
               <ComparePage desktop={desktop} />
             </Suspense>
           } />
+          <Route path="/runs/:id/investigation" element={<InvestigationPage desktop={desktop} />} />
           <Route
             path="/runs/:id"
             element={
@@ -130,6 +134,12 @@ function Sidebar({ desktop, collapsed, onToggle }: {
                 stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span className="nav-label">Лаборатория</span>
+          </NavLink>
+          <NavLink to="/chaos" aria-label="Симуляция аварий" title={desktop ? 'Симуляция аварий' : undefined}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M1 8h3l2-6 4 12 2-6h3" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+            <span className="nav-label">Симуляция аварий</span>
           </NavLink>
           <NavLink to="/regressions" aria-label="Регрессии" title={desktop ? 'Регрессии' : undefined}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

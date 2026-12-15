@@ -18,6 +18,7 @@ func main() {
 	resetAfter := flag.Duration("reset-after", 0, "abort a connection after this time from accept; 0 disables")
 	seed := flag.Int64("seed", 1, "random seed for reproducible fault decisions")
 	healthListen := flag.String("health-listen", "", "separate HTTP health address; empty disables")
+	control := flag.Bool("control", false, "enable runtime fault control on the health listener")
 	healthcheck := flag.String("healthcheck", "", "check an HTTP health URL and exit")
 	flag.Parse()
 
@@ -45,8 +46,16 @@ func main() {
 	}
 	defer listener.Close()
 
+	live := newFaultState(faults)
+	if *control && *healthListen == "" {
+		exitWithError("-control requires -health-listen")
+	}
 	if *healthListen != "" {
-		server, err := startHealthServer(*healthListen)
+		var admin *faultState
+		if *control {
+			admin = live
+		}
+		server, err := startHealthServer(*healthListen, admin)
 		if err != nil {
 			exitWithError("health listen: %v", err)
 		}
@@ -55,7 +64,7 @@ func main() {
 
 	log.Printf("listening on %s, upstream %s, delay %s, jitter %s, drop-rate %g, reset-after %s, seed %d",
 		listener.Addr(), *upstream, faults.delay, faults.jitter, faults.dropRate, faults.resetAfter, faults.seed)
-	if err := serve(listener, *upstream, faults); err != nil {
+	if err := serve(listener, *upstream, live); err != nil {
 		exitWithError("proxy: %v", err)
 	}
 }

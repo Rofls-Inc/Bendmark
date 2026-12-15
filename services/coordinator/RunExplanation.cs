@@ -171,6 +171,54 @@ public sealed class RunExplanationClient(
             statusCode: StatusCodes.Status502BadGateway);
     }
 
+    internal async Task<IResult> ExplainInvestigationAsync(InvestigationReport report, CancellationToken token)
+    {
+        var key = configuration["OPENAI_API_KEY"]?.Trim();
+        if (string.IsNullOrEmpty(key))
+            return Results.Problem("Для разбора GPT нужен OPENAI_API_KEY. Контрольные замеры уже доступны.", statusCode: 503);
+        var model = configuration["OPENAI_MODEL"]?.Trim();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        request.Content = JsonContent.Create(new
+        {
+            model = string.IsNullOrEmpty(model) ? DefaultModel : model,
+            instructions = """
+                Ты инженер по производительности. Объясни по-русски кратко, без Markdown, результаты проверок.
+                Сопоставь исходную ступень с повтором и подтверждением, снижением нагрузки и обходом прокси,
+                только если такой замер есть. Порог: p99 выше 500 мс или ошибки выше 1%.
+                Раздели наблюдения и гипотезу, укажи альтернативное объяснение и следующий проверяемый шаг.
+                Не приписывай причины базе, CPU или сети без измерений. Не выдумывай метрики или пороги.
+                Учитывай различие длительностей и малые выборки. При нестабильных повторах не делай вывод о причине.
+                """,
+            input = JsonSerializer.Serialize(new
+            {
+                report.Verdict,
+                checks = report.Probes.Select(p => new { p.Title, p.Step }),
+            }, Json),
+            store = false,
+            max_output_tokens = 850,
+        });
+        try
+        {
+            using var response = await client.SendAsync(request, token);
+            response.EnsureSuccessStatusCode();
+            var answer = await response.Content.ReadFromJsonAsync<ModelResponse>(Json, token);
+            var message = answer?.Output?.FirstOrDefault(item => item?.Type == "message");
+            if (answer?.Status == "completed" && message?.Content is [{ Type: "output_text", Text: { } text }]
+                && !string.IsNullOrWhiteSpace(text))
+                return Results.Ok(new { text = text.Trim() });
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return Results.Problem("GPT не ответил вовремя.", statusCode: 504);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException)
+        {
+            logger.LogWarning("Ошибка разбора расследования: {ErrorType}", e.GetType().Name);
+        }
+        return Results.Problem("Не удалось получить разбор GPT. Замеры сохранены.", statusCode: 502);
+    }
+
     private static RunExplanation? Ground(Run run, ModelExplanation? answer, IReadOnlyList<EmulatorExperimentPlan> options)
     {
         if (answer?.Facts is not { Length: >= 1 and <= 4 } ||

@@ -333,6 +333,13 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
       <LimitCard run={run} failed={failed} desktop={desktop}
         explanationRef={desktop && canExplain ? setExplanationAction : undefined} />
       <ExperimentResult run={run} />
+      {run.can_investigate && <section className="panel">
+        <div className="panel-head">
+          <h2>AI-инженер</h2>
+          <Link to={`/runs/${run.id}/investigation`}>Открыть расследование →</Link>
+        </div>
+        <p className="hint">Проверьте, повторяется ли результат и как он зависит от нагрузки и маршрута до ABStock.</p>
+      </section>}
 
       {skipped !== null && <SkippedNote step={skipped} />}
 

@@ -164,6 +164,7 @@ export interface Run {
   // null, пока прогон не завершён, и у failed или без ступеней
   analysis: Analysis | null
   ml_diagnosis?: MlRunDiagnosis
+  can_investigate?: boolean
   telemetry?: RunTelemetry
 }
 

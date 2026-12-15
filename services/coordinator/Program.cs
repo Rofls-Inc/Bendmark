@@ -83,6 +83,13 @@ builder.Services.AddHttpClient(EmulatorLab.ClientName, client =>
     UseCookies = false,
 });
 builder.Services.AddSingleton<EmulatorLab>();
+builder.Services.AddHttpClient(nameof(ChaosLab), client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.MaxResponseContentBufferSize = 4096;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<ChaosLab>();
+builder.Services.AddHostedService(services => services.GetRequiredService<ChaosLab>());
 
 builder.Services.AddHttpClient<RunExplanationClient>(client =>
 {
@@ -124,6 +131,11 @@ var app = builder.Build();
 // Проверка живости для healthcheck в docker-compose.yml
 app.MapHealthChecks("/health");
 
+app.MapGet("/chaos", (ChaosLab lab, CancellationToken token) => lab.Control(null, token));
+app.MapPut("/chaos", (FaultSettings settings, ChaosLab lab, CancellationToken token) => lab.Control(settings, token));
+app.MapPost("/chaos/trials", (ChaosPlan plan, ChaosLab lab) => lab.Start(plan));
+app.MapPost("/chaos/trials/{id:guid}/stop", (Guid id, ChaosLab lab) => lab.Cancel(id));
+
 app.MapGet("/emulator/config", (EmulatorLab lab, CancellationToken token) => lab.ReadAsync(token));
 app.MapPut("/emulator/config", (HttpRequest request, EmulatorLab lab, RunStore store, CancellationToken token) =>
     lab.UpdateAsync(request, store, token));
@@ -164,7 +176,11 @@ app.MapGet("/runs", (int? limit, Guid? before, RunStore store) =>
 });
 
 app.MapGet("/runs/{id:guid}", (Guid id, RunStore store, RunMlClassifier classifier) =>
-    store.Get(id) is { } run ? Results.Ok(run with { MlDiagnosis = classifier.Predict(run) }) : Results.NotFound());
+    store.Get(id) is { } run ? Results.Ok(run with
+    {
+        MlDiagnosis = classifier.Predict(run),
+        CanInvestigate = Investigation.Plan(run) is not null,
+    }) : Results.NotFound());
 
 // result.json для запуска анализатора из командной строки
 app.MapGet("/runs/{id:guid}/result", (Guid id, RunStore store) => store.Get(id, includeTelemetry: false) switch
@@ -218,6 +234,7 @@ app.MapPost("/runs/{id:guid}/stop", async (Guid id, RunExecutor executor, Cancel
     };
 });
 
+app.MapInvestigations();
 app.Run();
 
 static string StatusName(RunStatus status) => JsonNamingPolicy.SnakeCaseLower.ConvertName(status.ToString());

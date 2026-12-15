@@ -11,12 +11,9 @@ import (
 	"time"
 )
 
-func serve(listener net.Listener, upstreamAddress string, faults faultConfig) error {
-	if err := faults.validate(); err != nil {
-		return err
-	}
+func serve(listener net.Listener, upstreamAddress string, live *faultState) error {
 	// Decisions belong to the accept loop; response goroutines never share its RNG.
-	random := rand.New(rand.NewSource(faults.seed))
+	random := rand.New(rand.NewSource(live.initial.seed))
 	for {
 		client, err := listener.Accept()
 		if errors.Is(err, net.ErrClosed) {
@@ -26,22 +23,23 @@ func serve(listener net.Listener, upstreamAddress string, faults faultConfig) er
 			return err
 		}
 		acceptedAt := time.Now()
+		faults := live.current().config
 		if random.Float64() < faults.dropRate {
 			abortConnection(client)
 			continue
 		}
 		connectionRandom := rand.New(rand.NewSource(random.Int63()))
-		go forwardConnection(client, upstreamAddress, faults, connectionRandom, acceptedAt)
+		go forwardConnection(client, upstreamAddress, live, connectionRandom, acceptedAt, faults.resetAfter)
 	}
 }
 
-func forwardConnection(client net.Conn, upstreamAddress string, faults faultConfig, random *rand.Rand, acceptedAt time.Time) {
+func forwardConnection(client net.Conn, upstreamAddress string, live *faultState, random *rand.Rand, acceptedAt time.Time, resetAfter time.Duration) {
 	defer client.Close()
 
 	var ctx context.Context
 	var cancel context.CancelFunc
-	if faults.resetAfter > 0 {
-		ctx, cancel = context.WithDeadline(context.Background(), acceptedAt.Add(faults.resetAfter))
+	if resetAfter > 0 {
+		ctx, cancel = context.WithDeadline(context.Background(), acceptedAt.Add(resetAfter))
 	} else {
 		ctx, cancel = context.WithCancel(context.Background())
 	}
@@ -71,7 +69,7 @@ func forwardConnection(client net.Conn, upstreamAddress string, faults faultConf
 	}()
 	go func() {
 		defer copies.Done()
-		writer := delayedWriter{destination: client, faults: faults, random: random, context: ctx}
+		writer := delayedWriter{destination: client, live: live, random: random, context: ctx}
 		if _, err := io.Copy(writer, upstream); err != nil {
 			cancel()
 		}
@@ -95,13 +93,13 @@ func closeWrite(connection net.Conn) {
 
 type delayedWriter struct {
 	destination io.Writer
-	faults      faultConfig
+	live        *faultState
 	random      *rand.Rand
 	context     context.Context
 }
 
 func (writer delayedWriter) Write(chunk []byte) (int, error) {
-	if delay := writer.faults.responseDelay(writer.random); delay > 0 {
+	if delay := writer.live.current().config.responseDelay(writer.random); delay > 0 {
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {
