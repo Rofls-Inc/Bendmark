@@ -164,7 +164,11 @@ app.MapGet("/runs", (int? limit, Guid? before, RunStore store) =>
 });
 
 app.MapGet("/runs/{id:guid}", (Guid id, RunStore store, RunMlClassifier classifier) =>
-    store.Get(id) is { } run ? Results.Ok(run with { MlDiagnosis = classifier.Predict(run) }) : Results.NotFound());
+    store.Get(id) is { } run ? Results.Ok(run with
+    {
+        MlDiagnosis = classifier.Predict(run),
+        CanInvestigate = Investigation.Plan(run) is not null,
+    }) : Results.NotFound());
 
 // result.json для запуска анализатора из командной строки
 app.MapGet("/runs/{id:guid}/result", (Guid id, RunStore store) => store.Get(id, includeTelemetry: false) switch
@@ -215,6 +219,7 @@ app.MapPost("/runs/{id:guid}/stop", async (Guid id, RunExecutor executor, Cancel
     };
 });
 
+app.MapInvestigations();
 app.Run();
 
 static string StatusName(RunStatus status) => JsonNamingPolicy.SnakeCaseLower.ConvertName(status.ToString());

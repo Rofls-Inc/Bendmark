@@ -13,6 +13,85 @@ namespace Bendmark.Coordinator.Tests;
 
 public sealed class RunExplanationTests
 {
+    private static Guid SaveSlowRun(RunStore store)
+    {
+        var original = store.Create(new Scenario
+        {
+            Name = "do-not-export",
+            Target = new Target { Method = "GET", Url = "http://abstock-slow:8081/" },
+            Steps = [new Step { TargetRps = 12, DurationSeconds = 5 }],
+        });
+        Assert.NotNull(store.TryStart(original.Id));
+        Assert.True(store.AddStep(original.Id, Sample(12, 750)));
+        Assert.True(store.TryFinish(original.Id, RunStatus.Completed, null, null));
+        return original.Id;
+    }
+
+    private static StepResultDto Sample(double rate, double p99) => StepResultDto.Create(
+        1, rate, 5, (ulong)(rate * 5), rate, new LatencyDto { P50 = 2, P90 = 3, P99 = p99 }, 0, 0);
+
+    [Theory]
+    [InlineData(800, "Есть признаки влияния прокси")]
+    [InlineData(5, "Результат неустойчив")]
+    public async Task Investigation_checks_repeatability_before_attributing_delay(double final, string verdict)
+    {
+        using var provider = new OpenAiStub(async request =>
+        {
+            var input = (await request.Content!.ReadFromJsonAsync<JsonElement>()).GetProperty("input").GetString()!;
+            Assert.DoesNotContain("do-not-export", input);
+            Assert.DoesNotContain("http://", input);
+            Assert.Equal(5, JsonSerializer.Deserialize<JsonElement>(input).GetProperty("checks").GetArrayLength());
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { status = "completed", output = new[] {
+                    new { type = "message", content = new[] { new { type = "output_text", text = "Сравните повторы" } } }
+                } }),
+            };
+        });
+        await using var factory = NewFactory();
+        await using var host = WithProvider(factory, provider);
+        using var client = host.CreateClient();
+        var id = SaveSlowRun(host.Services.GetRequiredService<RunStore>());
+        var path = $"/runs/{id}/investigation";
+        using var start = await client.PostAsJsonAsync(path, new { });
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        var probes = (await Api.ReadJsonAsync(start)).GetProperty("probes");
+        foreach (var sample in new[] { Sample(12, 800), Sample(6, 750), Sample(12, 5), Sample(12, final) })
+        {
+            factory.Agent.SendStep(sample);
+            factory.Agent.Finish();
+        }
+        await Api.WaitForStatusAsync(client, probes[4].GetProperty("run_id").GetGuid(), "completed");
+        Assert.Equal("http://abstock:8080/", factory.Agent.Scenarios.ElementAt(2).Target!.Url);
+        Assert.Equal(6, factory.Agent.Scenarios.ElementAt(1).Steps![0].TargetRps);
+        var result = await client.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(verdict, result.GetProperty("verdict").GetString());
+        Assert.Equal(0, provider.Calls);
+        using var answer = await client.PostAsJsonAsync(path + "/explanation", new { });
+        Assert.Equal("Сравните повторы", (await Api.ReadJsonAsync(answer)).GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task Investigation_rejects_replays_of_private_targets_and_cancels_the_whole_group()
+    {
+        await using var factory = NewFactory();
+        using var client = factory.CreateClient();
+        var store = factory.Services.GetRequiredService<RunStore>();
+        var invalid = SaveReport(store);
+        using var refused = await client.PostAsJsonAsync($"/runs/{invalid}/investigation", new { });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var path = $"/runs/{SaveSlowRun(store)}/investigation";
+        using var started = await client.PostAsJsonAsync(path, new { });
+        await factory.Agent.WaitStartedAsync();
+        using var duplicate = await client.PostAsJsonAsync(path, new { });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        using var stopped = await client.PostAsJsonAsync(path + "/stop", new { });
+        Assert.Equal(HttpStatusCode.Accepted, stopped.StatusCode);
+        var result = await client.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal("aborted", result.GetProperty("status").GetString());
+        Assert.Single(factory.Agent.RunCalls);
+    }
+
     [Theory]
     [InlineData("workers", 3, 6, 14)]
     [InlineData("queue_size", 2, 4, 20)]

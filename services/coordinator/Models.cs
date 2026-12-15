@@ -55,4 +55,6 @@ public sealed record Run
     public RunTelemetry Telemetry { get; init; } = RunTelemetry.Disabled;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MlRunDiagnosis? MlDiagnosis { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanInvestigate { get; init; }
 }

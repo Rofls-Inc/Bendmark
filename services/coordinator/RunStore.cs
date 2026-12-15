@@ -42,7 +42,7 @@ public sealed record RunPage(IReadOnlyList<RunSummary> Runs, Guid? NextBefore);
 
 // Прогоны в SQLite: переживают перезапуск координатора. Ступени пишутся по мере прихода.
 // Все изменения идут под одной блокировкой; наружу отдаются неизменяемые снимки Run.
-public sealed class RunStore
+public sealed partial class RunStore
 {
     public const string RestartedWhileRunning = "Координатор перезапущен во время прогона";
     public const string RestartedInQueue = "Координатор перезапущен, прогон не успел начаться";
@@ -93,6 +93,10 @@ public sealed class RunStore
                 fingerprint TEXT PRIMARY KEY,
                 embedding TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS investigations (
+                baseline_id TEXT PRIMARY KEY REFERENCES runs (id),
+                run_ids TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS telemetry_polls (
                 seq INTEGER PRIMARY KEY,
                 run_id TEXT NOT NULL REFERENCES runs (id),
@@ -118,20 +122,25 @@ public sealed class RunStore
         lock (_gate)
         {
             using var connection = Open();
-            Execute(connection, """
+            InsertRun(connection, run);
+        }
+        return run;
+    }
+
+    private static void InsertRun(SqliteConnection connection, Run run)
+    {
+        Execute(connection, """
                 INSERT INTO runs (id, status, created_at, scenario_name, scenario, agent_count, emulator_configuration, experiment)
                 VALUES ($id, $status, $created_at, $scenario_name, $scenario, $agent_count, $emulator_configuration, $experiment)
                 """,
                 ("$id", run.Id.ToString()),
                 ("$status", Name(run.Status)),
                 ("$created_at", Time(run.CreatedAt)),
-                ("$scenario_name", scenario.Name),
-                ("$scenario", JsonSerializer.Serialize(scenario, Json)),
-                ("$agent_count", agentCount),
-                ("$emulator_configuration", Serialize(emulatorConfiguration)),
-                ("$experiment", Serialize(experiment)));
-        }
-        return run;
+                ("$scenario_name", run.Scenario.Name),
+                ("$scenario", JsonSerializer.Serialize(run.Scenario, Json)),
+                ("$agent_count", run.AgentCount),
+                ("$emulator_configuration", Serialize(run.EmulatorConfiguration)),
+                ("$experiment", Serialize(run.Experiment)));
     }
 
     public Run? Get(Guid id, bool includeTelemetry = true)
