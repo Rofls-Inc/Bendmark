@@ -71,6 +71,25 @@ services:
       retries: 3
       start_period: 5s
 
+  # Независимый маршрут лаборатории. Управление доступно только внутри Compose.
+  abstock-chaos:
+    build: services/injector
+    command:
+      - "-listen=0.0.0.0:8081"
+      - "-upstream=abstock:8080"
+      - "-health-listen=0.0.0.0:8082"
+      - "-control"
+      - "-seed=42"
+    networks: [bendmark]
+    depends_on:
+      abstock:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/injector", "-healthcheck", "http://127.0.0.1:8082/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
   # Отдельная тестовая цель для сценариев с контролируемыми отказами (#76).
   emulator:
     profiles: [emulator]
@@ -123,6 +142,7 @@ services:
       Agent__Addresses__2: http://agent-3:50051
       Analyzer__Address: http://analyzer:50052
       Emulator__Origin: "http://emulator:8080"
+      Chaos__ControlUrl: "http://abstock-chaos:8082/config"
       Telemetry__Url: "${Telemetry__Url-http://emulator:8080/telemetry}"
       Telemetry__TargetOrigin: "${Telemetry__TargetOrigin:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"

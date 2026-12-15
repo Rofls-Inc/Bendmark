@@ -8,12 +8,16 @@ import (
 	"time"
 )
 
-func startHealthServer(address string) (*http.Server, error) {
+func startHealthServer(address string, admin *faultState) (*http.Server, error) {
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
+	if admin != nil {
+		mux.Handle("GET /config", admin)
+		mux.Handle("PUT /config", admin)
+	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "Healthy")
 	})

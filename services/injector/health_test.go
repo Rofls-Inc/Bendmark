@@ -8,7 +8,7 @@ import (
 
 func TestHealthWorksWhenEveryProxyConnectionIsDropped(t *testing.T) {
 	proxyURL := startProxy(t, "127.0.0.1:1", faultConfig{dropRate: 1})
-	health, err := startHealthServer("127.0.0.1:0")
+	health, err := startHealthServer("127.0.0.1:0", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
