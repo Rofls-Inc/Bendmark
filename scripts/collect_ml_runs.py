@@ -135,12 +135,17 @@ def save_json(destination, record):
         temporary.unlink(missing_ok=True)
 
 
-def collect_run(planned, emulator, *, slow_delay_ms=None):
+def execute_run(planned):
     deadline = time.monotonic() + 120
     created = request_json(API, "POST", "/runs", deadline, payload=planned, expected_status=201)
     run_id = str(UUID(str(created.get("id"))))
     run = wait_for_analysis(API, run_id, deadline)
     require(run["id"] == run_id, "Координатор вернул отчёт другого прогона")
+    return run
+
+
+def collect_run(planned, emulator, *, slow_delay_ms=None):
+    run = execute_run(planned)
     check_run(run, planned, emulator, slow_delay_ms=slow_delay_ms)
     return {"schema_version": 1, "label": emulator["mode"], "emulator": emulator, "run": run}
 
