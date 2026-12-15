@@ -1,0 +1,27 @@
+# Copy to .github/workflows/bendmark.yml in ABStock after merging the action into dev.
+# Pin Bendmark to a reviewed commit SHA before using it as a required check.
+name: ABStock performance
+on:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Rofls-Inc/Bendmark@dev
+        with:
+          dockerfile: Dockerfile
+          port: "8080"
+          endpoint: /
+          app-env: |
+            ConnectionStrings__ABStock=Data Source=/app/data/abstock.db
+          target-rps: "10"
+          duration: "5"
+          max-regression: "25"

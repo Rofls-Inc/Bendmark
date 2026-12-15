@@ -1,0 +1,14 @@
+# Only the coordinator has a published port. Keep HTTP traffic inside the test network.
+services:
+  application:
+    build:
+      context: ${REVISION_SOURCE:?}
+      dockerfile: ${REVISION_DOCKERFILE:?}
+    networks: [bendmark]
+  coordinator:
+    networks: [control]
+
+networks:
+  bendmark:
+    internal: true
+  control: {}
