@@ -157,6 +157,13 @@ export function formatDuration(seconds: number): string {
   return rest === 0 ? `${minutes} мин` : `${minutes} мин ${rest} с`
 }
 
+const runDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'medium' })
+
+export function formatRunDate(createdAt: string): string {
+  const date = new Date(createdAt)
+  return Number.isNaN(date.getTime()) ? 'Дата неизвестна' : runDate.format(date)
+}
+
 export function formatNumber(value: number, digits = 0): string {
   return value.toLocaleString('ru-RU', { maximumFractionDigits: digits })
 }
