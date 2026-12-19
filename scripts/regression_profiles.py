@@ -40,6 +40,8 @@ class Project:
     slow: str
     source_path: str
     scenarios: dict[str, Scenario]
+    dockerfile: str = "Dockerfile"
+    app_env: tuple[str, ...] = ()
 
     @property
     def compose_file(self):

@@ -1,0 +1,81 @@
+name: Bendmark performance gate
+description: Compare HTTP p99 of two Dockerized revisions of the checked-out application
+inputs:
+  base:
+    description: Base revision (defaults to the pull request base)
+    required: false
+    default: ${{ github.event.pull_request.base.sha }}
+  candidate:
+    description: Candidate revision (defaults to the checked-out HEAD)
+    default: HEAD
+  context:
+    description: Docker build context relative to the repository root
+    default: "."
+  dockerfile:
+    description: Dockerfile relative to the build context
+    default: Dockerfile
+  app-env:
+    description: Non-secret application settings, one KEY=value per line
+    default: ""
+  port:
+    description: HTTP port inside the application container
+    default: "8080"
+  endpoint:
+    description: GET path inside the container
+    default: /
+  target-rps:
+    description: Total requests per second on the measured step (2-1000)
+    default: "30"
+  duration:
+    description: Measured step duration in seconds (1-120)
+    default: "10"
+  max-regression:
+    description: Minimum p99 growth percentage for the relative regression check
+    default: "25"
+outputs:
+  status:
+    description: passed, regression or insufficient_data
+    value: ${{ steps.gate.outputs.status }}
+  growth:
+    description: Change in median p99 in percent, when measurable
+    value: ${{ steps.gate.outputs.growth }}
+runs:
+  using: composite
+  steps:
+    - name: Compare application revisions
+      id: gate
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        CANDIDATE: ${{ inputs.candidate }}
+        BUILD_CONTEXT: ${{ inputs.context }}
+        APP_ENV: ${{ inputs.app-env }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        PORT: ${{ inputs.port }}
+        ENDPOINT: ${{ inputs.endpoint }}
+        RPS: ${{ inputs.target-rps }}
+        DURATION: ${{ inputs.duration }}
+        REGRESSION: ${{ inputs.max-regression }}
+      run: |
+        if [[ -z "$BASE" ]]; then
+          echo "::error::Specify base outside a pull_request workflow."
+          exit 2
+        fi
+        reports=$(mktemp -d "$RUNNER_TEMP/bendmark-XXXXXXXX")
+        echo "reports=$reports" >> "$GITHUB_OUTPUT"
+        python3 "$GITHUB_ACTION_PATH/scripts/performance_gate.py" \
+          --project application --repo "$GITHUB_WORKSPACE" --output-dir "$reports" \
+          --context "$BUILD_CONTEXT" --dockerfile "$DOCKERFILE" --app-env="$APP_ENV" \
+          --port "$PORT" --endpoint "$ENDPOINT" \
+          --target-rps "$RPS" --duration "$DURATION" --max-regression "$REGRESSION" \
+          -- "$BASE" "$CANDIDATE"
+
+    - name: Save Bendmark reports
+      if: always() && steps.gate.outputs.reports != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: bendmark-${{ github.job }}-${{ github.run_attempt }}
+        path: |
+          ${{ steps.gate.outputs.reports }}/**/*.json
+          ${{ steps.gate.outputs.reports }}/**/summary.md
+        retention-days: 14
