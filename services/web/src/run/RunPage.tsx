@@ -18,6 +18,7 @@ import {
   P99_THRESHOLD_MS,
   currentStep,
   firstSkippedStep,
+  hasExcessiveSkips,
   formatClock,
   formatDuration,
   formatNumber,
@@ -79,6 +80,7 @@ function Header({ run, subtitle, actions, toolbarTitle }: {
           <StatusBadge status={run.status} />
           <span>{run.scenario.target.method} <code>{run.scenario.target.url}</code></span>
           <span>{run.scenario.steps.length} ступеней · {formatDuration(planned)}</span>
+          {run.agent_count != null && <Link to="/agents">Агенты: {run.agent_count}</Link>}
         </div>
         <RequestDetails target={run.scenario.target} />
       </div>
@@ -120,14 +122,14 @@ function Live({ run, offline, onStopped, desktop }: PageProps & {
   const steps = run.steps
   const now = useNow(run.status === 'running')
   const time = progress(run, now)
-  // Ступень, которая идёт по часам; пока её результата нет, в таблице строка «идёт…»
-  const current = time.step ?? currentStep(run)
+  // Следующая незавершённая ступень, включая ожидание запоздалых ответов.
+  const current = currentStep(run)
   const total = run.scenario.steps.length
   const last = steps.at(-1)
   const planned = run.scenario.steps.map((s) => s.target_rps)
   const skipped = firstSkippedStep(steps)
-  const liveStep = `${time.step ?? '—'} из ${total}`
-  const targetRps = time.step ? formatNumber(run.scenario.steps[time.step - 1].target_rps) : null
+  const liveStep = `${current ?? '—'} из ${total}`
+  const targetRps = current ? formatNumber(run.scenario.steps[current - 1].target_rps) : null
   const clock = `${formatClock(time.elapsedSeconds)} / ${formatClock(time.totalSeconds)}`
   const throughput = last ? formatNumber(last.throughput_rps) : '—'
   const p99 = last ? formatNumber(last.latency_ms.p99) : '—'
@@ -271,7 +273,12 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
   const failed = analysis?.status === 'found' && analysis.failed_step_index != null
     ? steps.find((s) => s.index === analysis.failed_step_index)
     : undefined
-  const skipped = firstSkippedStep(steps)
+  const skipped = analysis && analysis.analyzed_steps < steps.length && steps[analysis.analyzed_steps]?.skipped_count > 0
+    ? steps[analysis.analyzed_steps].index : firstSkippedStep(steps)
+  const observed = steps.filter(s => !hasExcessiveSkips(s) && s.request_count > 0 && s.latency_ms.p99 <= 500 &&
+    s.errors.count / s.request_count <= .01 && s.successful_rps_in_step != null && s.successful_rps_in_step >= s.target_rps * .98).at(-1)
+  const anomaly = steps.find(s => hasExcessiveSkips(s)) ?? steps.find(s => s.latency_ms.p99 > P99_THRESHOLD_MS)
+  // Recheck opens the form, never silently repeats requests. Particularly important for non-idempotent methods.
   const downloadable = run.status === 'completed' || run.status === 'aborted'
   const canExplain = steps.length > 0 && downloadable && (analysis?.status === 'found' ||
     analysis?.status === 'not_found' || analysis?.status === 'undetermined')
@@ -342,6 +349,17 @@ function Report({ run, offline, desktop }: PageProps & { desktop: boolean }) {
       </section>}
 
       {skipped !== null && <SkippedNote step={skipped} />}
+      {observed && skipped !== null && observed.index > skipped && <p className="note">
+        Отдельная успешная ступень: {formatNumber(observed.successful_rps_in_step!, 1)} запр/с в окне при p99 {formatNumber(observed.latency_ms.p99, 1)} мс.
+        Это наблюдение выше границы анализа, а не подтверждённый предел. Повторите аномальные ступени в контролируемой среде.
+      </p>}
+      {skipped === null && steps.some(s => s.skipped_count > 0) && <p className="note">Пропуски в пределах допуска 0,1%. Счётчики сохранены; оценка относится к фактически поданной нагрузке.</p>}
+      {anomaly && downloadable && run.scenario.target.method === 'GET' && <section className="panel">
+        <div className="panel-head"><h2>Проверка аномалии</h2><button type="button" onClick={() => navigate('/', { state: { scenario: {
+          ...run.scenario, name: `${run.scenario.name} · повтор ступени ${anomaly.index}`, steps: [{ target_rps: anomaly.target_rps, duration_seconds: anomaly.duration_seconds }],
+        } } })}>Подготовить повтор ступени {anomaly.index}</button></div>
+        <p className="hint">{hasExcessiveSkips(anomaly) ? 'Генератор не подал запланированную нагрузку; причина может быть в занятых слотах, задержке ответов или ресурсах.' : 'Задержка превысила порог. Повтор позволит проверить устойчивость наблюдения.'} Перед запуском установите то же число агентов: {run.agent_count ?? 'как в исходном прогоне'}.</p>
+      </section>}
 
       {steps.length === 0 ? (
         <State kind="empty" title="Ни одна ступень не завершилась">
@@ -665,8 +683,8 @@ function DiagnosisNote({ analysis }: { analysis: Run['analysis'] }) {
 function SkippedNote({ step }: { step: number }) {
   return (
     <p className="note warn">
-      С {step}-й ступени агент не успевал отправлять запросы: все рабочие потоки были заняты.
-      Замер этих ступеней неточный, предел ищется только по ступеням до неё.
+      С {step}-й ступени агент не успевал отправлять запросы. Предел ищется только по непрерывной серии пригодных замеров до этой ступени.
+      Пропуски сверх допуска 0,1% означают ограничение генератора или ожидание ответов, а не доказанный отказ сервиса.
     </p>
   )
 }

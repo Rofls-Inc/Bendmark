@@ -283,3 +283,19 @@ def test_cli_reports_null_without_traceback(tmp_path, capsys):
 
     assert main([str(broken)]) == 1
     assert "поле latency_ms.p99 должно быть числом, а не null" in capsys.readouterr().err
+
+
+def test_generator_skip_tolerance_preserves_raw_counts():
+    from analyzer.result import excessive_skips, parse_steps
+    data = read_fixture("no-limit.json")
+    step = data["steps"][0]
+    step["request_count"] = 999
+    step["errors"]["count"] = 0
+    step["skipped_count"] = 1
+    assert parse_steps(data)[0].request_count == 999
+    assert not excessive_skips(999, 1)
+    assert excessive_skips(998, 2)
+    assert excessive_skips(0, 1)
+    step["skipped_count"] = 2
+    with pytest.raises(ValueError, match="допуск"):
+        parse_steps(data)

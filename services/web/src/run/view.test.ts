@@ -250,6 +250,9 @@ describe('firstSkippedStep', () => {
     expect(firstSkippedStep([step(1), step(2, { skipped_count: 5 }), step(3, { skipped_count: 9 })])).toBe(2)
   })
 
+  it('допускает 0,1% пропусков, но не больше', () => {
+    expect(firstSkippedStep([step(1, { request_count: 999, skipped_count: 1 }), step(2, { request_count: 998, skipped_count: 2 })])).toBe(2)
+  })
   it('без пропусков и без поля skipped_count', () => {
     expect(firstSkippedStep([step(1, { skipped_count: 0 }), step(2)])).toBeNull()
   })

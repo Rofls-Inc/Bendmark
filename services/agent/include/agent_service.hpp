@@ -37,10 +37,12 @@ public:
                    CancelCheck is_client_cancelled);
 
     bool stop(const std::string& run_id);
+    void status(bendmark::v1::GetStatusResponse& response);
 
 private:
     SenderFactory make_sender_;
     AgentOptions options_;
+    LiveMetrics live_;
 
     std::mutex mu_;
     std::condition_variable idle_cv_;
@@ -56,6 +58,9 @@ public:
     grpc::Status Run(grpc::ServerContext* ctx,
                      const bendmark::v1::RunRequest* req,
                      grpc::ServerWriter<bendmark::v1::RunResponse>* writer) override;
+
+    grpc::Status GetStatus(grpc::ServerContext*, const bendmark::v1::GetStatusRequest*,
+                           bendmark::v1::GetStatusResponse* response) override;
 
     grpc::Status Stop(grpc::ServerContext* ctx,
                       const bendmark::v1::StopRequest* req,

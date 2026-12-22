@@ -41,8 +41,22 @@ describe('ScenarioPage', () => {
     expect(calls[0].body).toMatchObject({ name: 'abstock-home-ramp', target: { method: 'GET' } })
     expect((calls[0].body as Scenario).steps).toHaveLength(7)
     // Новый прогон появится в «Недавних»: список перечитан с координатора
-    expect(calls[1]).toMatchObject({ method: 'GET', url: '/api/runs?limit=10' })
+    expect(calls[1]).toMatchObject({ method: 'GET', url: '/api/runs?limit=10&excludeCalibration=true' })
     expect(calls).toHaveLength(2)
+  })
+
+  it('позволяет выбрать число агентов только для этого прогона', async () => {
+    const calls = mockFetch(call => call.url === '/api/agents'
+      ? json(200, { selected: 1, available: 8 })
+      : call.method === 'POST' ? json(201, { id: 'run-2', status: 'created' })
+      : json(200, { runs: [], next_before: null }))
+    renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Выбрать количество вручную' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Все · 8' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Запустить' }))
+    expect(await screen.findByText('страница прогона run-2')).toBeTruthy()
+    expect(calls.find(c => c.method === 'POST')?.url).toBe('/api/runs?agentCount=8')
+    expect(calls.some(c => c.method === 'PUT')).toBe(false)
   })
 
   it('ошибки 400 показывает у полей', async () => {

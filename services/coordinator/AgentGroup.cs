@@ -11,6 +11,7 @@ public sealed record AgentEndpoint(int Number, string Address, IAgentRunner Runn
 public sealed class AgentGroup : IDisposable
 {
     private readonly IReadOnlyList<IDisposable> _owned;
+    private int _selected;
 
     public AgentGroup(IEnumerable<AgentEndpoint> agents, IReadOnlyList<IDisposable>? owned = null)
     {
@@ -18,11 +19,23 @@ public sealed class AgentGroup : IDisposable
         if (Agents.Count == 0)
             throw new ArgumentException("Нужен хотя бы один агент", nameof(agents));
         _owned = owned ?? [];
+        _selected = Agents.Count;
     }
 
     public IReadOnlyList<AgentEndpoint> Agents { get; }
 
-    public int Count => Agents.Count;
+    public int Count => Volatile.Read(ref _selected);
+    public int AvailableCount => Agents.Count;
+    public bool Select(int count)
+    {
+        if (count < 1 || count > AvailableCount) return false;
+        Volatile.Write(ref _selected, count);
+        return true;
+    }
+    // A run owns an immutable prefix, selected when it was queued.
+    public AgentGroup ForRun(int count) => count >= 1 && count <= AvailableCount
+        ? new AgentGroup(Agents.Take(count))
+        : throw new ArgumentOutOfRangeException(nameof(count));
 
     // gRPC-клиенты по адресам из настроек; каналы закрываются вместе с группой
     public static AgentGroup Connect(IOptions<AgentOptions> options)

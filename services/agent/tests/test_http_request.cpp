@@ -16,7 +16,18 @@ CapturedRequest send_one(HttpTestServer& server, const HttpRequest& request,
                          SendOutcome* outcome_out = nullptr) {
     auto sender = make_http_sender();
     std::atomic<bool> stop{false};
-    auto outcome = sender->send(request, 5000, stop);
+    auto transport = sender->make_async(request, 5000, 1, stop);
+    SendOutcome outcome;
+    bool finished = false;
+    transport->submit(SendClock::now());
+    while (transport->active()) {
+        transport->advance([&](CompletedAttempt attempt) {
+            outcome = std::move(attempt.outcome);
+            finished = true;
+        });
+        if (transport->active()) transport->wait(20);
+    }
+    test::expect(finished, "HTTP async attempt completed");
     if (outcome_out) *outcome_out = outcome;
 
     auto all = server.requests();

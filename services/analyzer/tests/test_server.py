@@ -144,7 +144,7 @@ def test_first_step_failure_has_no_limit_rps(stub):
 
 def test_skipped_requests_are_failed_precondition(stub):
     steps = fixture_steps("limit-found.json")
-    steps[1].skipped_count = 3
+    steps[1].skipped_count = steps[1].request_count // 100 + 1
     error = call_error(stub, request(steps))
     assert error.code() == grpc.StatusCode.FAILED_PRECONDITION
     assert "ступень 2" in error.details()

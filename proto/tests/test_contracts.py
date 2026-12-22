@@ -37,6 +37,9 @@ class EchoAgent(agent_pb2_grpc.AgentServiceServicer):
     def Stop(self, request, context):
         return agent_pb2.StopResponse(was_running=False)
 
+    def GetStatus(self, request, context):
+        return agent_pb2.GetStatusResponse(running=True, step_index=2, active_slots=3, slot_limit=10, cpu_seconds=0)
+
 
 class EchoAnalyzer(analyzer_pb2_grpc.AnalyzerServiceServicer):
     def FindLimit(self, request, context):
@@ -85,6 +88,15 @@ class ContractsTests(unittest.TestCase):
         self.assertTrue(all(response.run_id == request.run_id for response in responses))
         self.assertTrue(all(response.step_result.skipped_count == 3 for response in responses))
         self.assertFalse(stub.Stop(agent_pb2.StopRequest(run_id=request.run_id), timeout=5).was_running)
+
+    def test_get_status_preserves_missing_and_explicit_zero(self):
+        stub = agent_pb2_grpc.AgentServiceStub(self.channel)
+        status = stub.GetStatus(agent_pb2.GetStatusRequest(), timeout=5)
+        self.assertTrue(status.running)
+        self.assertEqual(status.active_slots, 3)
+        self.assertTrue(status.HasField("cpu_seconds"))
+        self.assertEqual(status.cpu_seconds, 0)
+        self.assertFalse(status.HasField("rss_bytes"))
 
     def test_find_limit_rpc_preserves_optional_zero_and_one_based_index(self):
         stub = analyzer_pb2_grpc.AnalyzerServiceStub(self.channel)

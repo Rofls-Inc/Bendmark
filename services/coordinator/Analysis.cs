@@ -98,7 +98,7 @@ public sealed class AnalysisPlan
         FirstSkipped = firstSkipped;
     }
 
-    // Ступени до первой с пропусками: пропуски — ограничение генератора, а не сервиса.
+    // Допуск 0,1% от запланированных попыток; существенные пропуски ограничивают анализ.
     // Если отказ найден раньше — это честный предел; если нет — «не ниже X, дальше агент не успевал»
     public IReadOnlyList<StepResultDto> Steps { get; }
 
@@ -107,13 +107,16 @@ public sealed class AnalysisPlan
     public StepResultDto? FirstSkipped { get; }
 
     // null — анализ не нужен: прогон failed или в нём нет ни одной полной ступени
+    public static bool ExcessiveSkips(StepResultDto step) => step.SkippedCount > 0 &&
+        (decimal)step.SkippedCount * 1000 > (decimal)step.RequestCount + step.SkippedCount;
+
     public static AnalysisPlan? For(RunStatus status, IReadOnlyList<StepResultDto> steps)
     {
         if (status is not (RunStatus.Completed or RunStatus.Aborted) || steps.Count == 0)
             return null;
 
         var cut = 0;
-        while (cut < steps.Count && steps[cut].SkippedCount == 0)
+        while (cut < steps.Count && !ExcessiveSkips(steps[cut]))
             cut++;
         return new AnalysisPlan(
             steps.Take(cut).ToList(),
@@ -158,7 +161,7 @@ public sealed class AnalysisPlan
             Reasons = limit.Reasons,
             Diagnosis = limit.Diagnosis,
             AnalyzedSteps = Steps.Count,
-            Message = Scope(message),
+            Message = Scope(message + (Steps.Any(s => s.SkippedCount > 0) ? ". Учтены ступени с пропусками в пределах 0,1%" : "")),
         };
     }
 

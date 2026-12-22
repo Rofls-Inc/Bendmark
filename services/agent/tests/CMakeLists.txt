@@ -31,3 +31,7 @@ add_test(NAME grpc_errors COMMAND load_agent_tests_grpc_errors)
 add_executable(load_agent_tests_http_request test_http_request.cpp)
 target_link_libraries(load_agent_tests_http_request PRIVATE load_agent_core)
 add_test(NAME http_request COMMAND load_agent_tests_http_request)
+
+add_executable(load_agent_tests_http_async test_http_async.cpp)
+target_link_libraries(load_agent_tests_http_async PRIVATE load_agent_core)
+add_test(NAME http_async COMMAND load_agent_tests_http_async)

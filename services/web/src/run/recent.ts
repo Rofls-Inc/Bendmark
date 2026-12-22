@@ -28,7 +28,7 @@ function set(next: RecentState) {
 export async function refreshRecent(): Promise<void> {
   const current = ++latest
   try {
-    const { runs } = await listRuns({ limit: RECENT_LIMIT })
+    const { runs } = await listRuns({ limit: RECENT_LIMIT, excludeCalibration: true })
     if (current === latest)
       set({ kind: 'ready', runs })
   } catch (e) {

@@ -83,6 +83,10 @@ public sealed partial class RunStore
                 emulator_configuration TEXT,
                 experiment TEXT
             );
+            CREATE TABLE IF NOT EXISTS agent_pool_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                selected INTEGER NOT NULL CHECK (selected > 0)
+            );
             CREATE TABLE IF NOT EXISTS steps (
                 run_id TEXT NOT NULL REFERENCES runs (id),
                 position INTEGER NOT NULL,
@@ -107,6 +111,28 @@ public sealed partial class RunStore
             """);
         AddRunColumns(connection);
         RecoverAfterRestart(connection);
+    }
+
+    public int? ReadAgentSelection()
+    {
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT selected FROM agent_pool_settings WHERE id = 1";
+            return command.ExecuteScalar() is long count ? checked((int)count) : null;
+        }
+    }
+
+    public void SaveAgentSelection(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        lock (_gate)
+        {
+            using var connection = Open();
+            Execute(connection, "INSERT INTO agent_pool_settings (id, selected) VALUES (1, $count) " +
+                "ON CONFLICT(id) DO UPDATE SET selected = excluded.selected", ("$count", count));
+        }
     }
 
     public Run Create(Scenario scenario, int agentCount = 1, EmulatorRunConfiguration? emulatorConfiguration = null,
@@ -171,7 +197,7 @@ public sealed partial class RunStore
 
     // Список от новых к старым. before - id прогона, после которого продолжить;
     // null, если такого прогона нет
-    public RunPage? List(int limit, Guid? before)
+    public RunPage? List(int limit, Guid? before, bool excludeCalibration = false)
     {
         lock (_gate)
         {
@@ -187,11 +213,13 @@ public sealed partial class RunStore
             using var command = Command(connection, """
                 SELECT id, scenario_name, status, created_at, started_at, finished_at, analysis
                 FROM runs
-                WHERE $before IS NULL OR seq < $before
+                WHERE ($before IS NULL OR seq < $before)
+                  AND ($exclude = 0 OR COALESCE(json_extract(scenario, '$.target.url'), '') != 'http://coordinator:5080/agents/calibration-target')
                 ORDER BY seq DESC
                 LIMIT $limit
                 """,
                 ("$before", beforeSeq),
+                ("$exclude", excludeCalibration ? 1 : 0),
                 ("$limit", limit + 1));
             using var reader = command.ExecuteReader();
             var runs = new List<RunSummary>();

@@ -33,7 +33,7 @@ describe('боковая панель «Недавние»', () => {
     expect(screen.getByRole('link', { name: 'abstock-home-ramp' }).querySelector('.status-completed')).toBeTruthy()
     expect(link.textContent).toContain('идёт')
     expect(screen.getByRole('link', { name: 'abstock-home-ramp' }).textContent).toContain('350')
-    expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/runs?limit=10' })
+    expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/runs?limit=10&excludeCalibration=true' })
   })
 
   it('пустой список', async () => {

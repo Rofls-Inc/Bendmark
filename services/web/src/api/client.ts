@@ -36,8 +36,8 @@ export async function request(url: string, init?: RequestInit): Promise<Response
   }
 }
 
-export async function createRun(scenario: Scenario): Promise<{ id: string; status: RunStatus }> {
-  const response = await request(`${BASE}/runs`, {
+export async function createRun(scenario: Scenario, agentCount?: number): Promise<{ id: string; status: RunStatus }> {
+  const response = await request(`${BASE}/runs${agentCount == null ? '' : `?agentCount=${agentCount}`}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(scenario),
@@ -75,12 +75,13 @@ export async function getRun(id: string, signal?: AbortSignal): Promise<Run> {
 }
 
 // Прогоны от новых к старым: limit от 1 до 100, before - id последнего прогона прошлой страницы
-export async function listRuns(page: { limit?: number; before?: string } = {}, signal?: AbortSignal): Promise<RunList> {
+export async function listRuns(page: { limit?: number; before?: string; excludeCalibration?: boolean } = {}, signal?: AbortSignal): Promise<RunList> {
   const query = new URLSearchParams()
   if (page.limit !== undefined)
     query.set('limit', String(page.limit))
   if (page.before !== undefined)
     query.set('before', page.before)
+  if (page.excludeCalibration) query.set('excludeCalibration', 'true')
   const qs = query.toString()
   const response = await request(qs ? `${BASE}/runs?${qs}` : `${BASE}/runs`, { signal })
   if (!response.ok)

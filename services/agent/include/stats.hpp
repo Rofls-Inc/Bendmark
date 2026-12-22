@@ -34,15 +34,10 @@ struct StepResult {
     std::vector<RequestSample> samples;
 };
 
-struct RequestResult {
-    bool success = false;
-    long latency_us = 0;
-    long http_code = 0;
-    std::string error;
-};
-
 struct RunResult {
-    std::vector<RequestResult> requests;
+    // Exact percentiles need only latency values, not an object and error text per request.
+    std::vector<long> latencies_us;
+    long long error_count = 0;
     long long skipped = 0;
     long long successful_completed_in_step = 0;
     std::int64_t load_started_unix_us = 0;
@@ -52,4 +47,4 @@ struct RunResult {
 
 double percentile_ms(const std::vector<long>& sorted_us, int p_permille);
 
-StepResult compute_step_result(int index, const StepConfig& step, const RunResult& run);
+StepResult compute_step_result(int index, const StepConfig& step, RunResult run);

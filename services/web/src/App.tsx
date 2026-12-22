@@ -13,6 +13,7 @@ import { formatNumber } from './run/view'
 import { ScenarioPage } from './scenario/ScenarioPage'
 import { LoadMapPage } from './lab/LoadMapPage'
 import { ChaosPage } from './chaos/ChaosPage'
+import { AgentsPage } from './agents/AgentsPage'
 
 // Графики тяжёлые, грузим их только на странице прогона
 const RunPage = lazy(() => import('./run/RunPage').then((m) => ({ default: m.RunPage })))
@@ -32,6 +33,7 @@ export function App() {
         <Routes>
           {/* key: каждый переход на форму начинает её заново, в том числе после «Повторить» */}
           <Route path="/" element={<ScenarioPage key={location.key} desktop={desktop} />} />
+          <Route path="/agents" element={<AgentsPage desktop={desktop} />} />
           <Route path="/lab" element={<EmulatorLabPage desktop={desktop} />} />
           <Route path="/lab/jury/:id?" element={<JuryPage desktop={desktop} />} />
           <Route path="/regressions" element={<RegressionSearch desktop={desktop} />} />
@@ -128,6 +130,10 @@ function Sidebar({ desktop, collapsed, onToggle }: {
             <span className="nav-label">Новый прогон</span>
           </NavLink>
 
+          <NavLink to="/agents" aria-label="Агенты" title={desktop ? 'Агенты' : undefined}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="5" rx="1" stroke="currentColor"/><rect x="2" y="9" width="12" height="5" rx="1" stroke="currentColor"/><path d="M4 4.5h2M4 11.5h2" stroke="currentColor" strokeLinecap="round"/></svg>
+            <span className="nav-label">Агенты</span>
+          </NavLink>
           <NavLink to="/lab" aria-label="Лаборатория" title={desktop ? 'Лаборатория' : undefined}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M6 2h4M7 2v4l-3.7 5.7A1.5 1.5 0 0 0 4.6 14h6.8a1.5 1.5 0 0 0 1.3-2.3L9 6V2M5 10h6"

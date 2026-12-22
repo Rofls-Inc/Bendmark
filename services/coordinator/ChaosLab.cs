@@ -94,6 +94,7 @@ internal sealed class ChaosLab(IHttpClientFactory clients, IConfiguration config
         var status = "completed";
         string? error = null;
         Guid? active = null;
+        var agentCount = agents.Count;
         try
         {
             var faults = trial.Plan.Faults;
@@ -111,7 +112,7 @@ internal sealed class ChaosLab(IHttpClientFactory clients, IConfiguration config
                         ? $" · {faults.DelayMs} + 0–{faults.JitterMs} мс · {faults.DropPercent}% · обрыв {faults.ResetAfterMs} мс" : ""),
                     Target = new Target { Method = "GET", Url = "http://abstock-chaos:8081/" },
                     Steps = [new Step { TargetRps = trial.Plan.Rate, DurationSeconds = 5 }],
-                }, agents.Count);
+                }, agentCount);
                 active = run.Id;
                 queue.Enqueue(run.Id);
                 trial = trial with { Runs = [..trial.Runs, run.Id] };

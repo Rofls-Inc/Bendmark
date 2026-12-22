@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <fstream>
+#include <sys/resource.h>
+#include <unistd.h>
 
 namespace {
 
@@ -50,6 +53,7 @@ AgentCore::RunOutcome AgentCore::run(const std::string& run_id,
         if (running_) {
             return {RunOutcome::Status::Busy, "agent is busy"};
         }
+        live_.begin(0, 0);
         running_ = true;
         active_run_id_ = run_id;
         cancel = std::make_shared<std::atomic<bool>>(false);
@@ -60,6 +64,7 @@ AgentCore::RunOutcome AgentCore::run(const std::string& run_id,
         {
             std::lock_guard<std::mutex> lk(mu_);
             if (active_run_id_ != run_id) return;
+            live_.begin(0, 0);
             running_ = false;
             active_run_id_.clear();
             cancel_.reset();
@@ -74,6 +79,7 @@ AgentCore::RunOutcome AgentCore::run(const std::string& run_id,
         config.timeout_ms = options_.timeout_ms;
         config.max_concurrency = options_.max_concurrency;
         config.concurrency_override = options_.concurrency_override;
+        config.live = &live_;
 
         auto results = run_scenario(config, sender, *cancel,
                                     on_step, is_client_cancelled);
@@ -197,5 +203,36 @@ grpc::Status AgentServiceImpl::Stop(grpc::ServerContext*,
 
     bool was = core_->stop(req->run_id());
     resp->set_was_running(was);
+    return grpc::Status::OK;
+}
+
+void AgentCore::status(bendmark::v1::GetStatusResponse& response) {
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        response.set_running(running_);
+        response.set_run_id(active_run_id_);
+        response.set_step_index(live_.step.load());
+        response.set_active_slots(live_.active.load());
+        response.set_slot_limit(live_.limit.load());
+        response.set_completed(live_.completed.load());
+        response.set_skipped(live_.skipped.load());
+        response.set_errors(live_.errors.load());
+    }
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        response.set_cpu_seconds(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec +
+            (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000000.0);
+    }
+#ifdef __linux__
+    std::ifstream statm("/proc/self/statm");
+    unsigned long long size = 0, resident = 0;
+    const long page = sysconf(_SC_PAGESIZE);
+    if (page > 0 && statm >> size >> resident) response.set_rss_bytes(resident * page);
+#endif
+}
+
+grpc::Status AgentServiceImpl::GetStatus(grpc::ServerContext*, const bendmark::v1::GetStatusRequest*,
+                                        bendmark::v1::GetStatusResponse* response) {
+    core_->status(*response);
     return grpc::Status::OK;
 }
