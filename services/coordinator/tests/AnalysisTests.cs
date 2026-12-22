@@ -304,6 +304,20 @@ public class AnalysisTests
     }
 
     [Fact]
+    public async Task Small_skip_share_does_not_discard_following_steps()
+    {
+        await using var factory = new CoordinatorFactory();
+        var (client, id) = await StartRunAsync(factory, 100, 150, 200);
+        factory.Agent.SendStep(TestData.Step(1, 100, skippedCount: 1));
+        factory.Agent.SendStep(TestData.Step(2, 150, 6750));
+        factory.Agent.SendStep(TestData.Step(3, 200, 9000));
+        factory.Agent.Finish();
+        var analysis = (await WaitForAnalysisAsync(client, id, "not_found")).GetProperty("analysis");
+        Assert.Equal(3, analysis.GetProperty("analyzed_steps").GetInt32());
+        Assert.Equal(1UL, Assert.Single(factory.Analyzer.Calls)[0].SkippedCount);
+    }
+
+    [Fact]
     public async Task Steps_from_first_skipped_one_are_not_sent_to_analyzer()
     {
         await using var factory = new CoordinatorFactory();

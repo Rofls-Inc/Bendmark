@@ -38,7 +38,7 @@ function xAxis(plannedTargets: number[]) {
 // Задержка по ступеням: p50, p90, p99 и порог отказа
 export function LatencyChart({ steps, plannedTargets, desktop = false }: Props) {
   const points = toLatencyPoints(steps)
-  const axis = latencyAxis(points)
+  const axis = latencyAxis(points, P99_THRESHOLD_MS, true)
   const shown = withShown(points, ['p50', 'p90', 'p99'], axis)
   const above = anyAbove(points, ['p50', 'p90', 'p99'], axis)
 

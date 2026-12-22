@@ -14,7 +14,11 @@ public interface IAgentRunner
 
     // true, если агент нашёл и остановил идущий прогон с этим id
     Task<bool> StopAsync(Guid runId, CancellationToken cancellationToken);
+    Task<AgentLiveStatus?> StatusAsync(CancellationToken token) => Task.FromResult<AgentLiveStatus?>(null);
 }
+
+public sealed record AgentLiveStatus(bool Running, string RunId, uint StepIndex, uint ActiveSlots, uint SlotLimit,
+    ulong Completed, ulong Skipped, ulong Errors, double? CpuSeconds, ulong? RssBytes);
 
 public sealed class AgentOptions
 {
@@ -100,6 +104,14 @@ public sealed class GrpcAgentRunner : IAgentRunner
             deadline: DateTime.UtcNow + _options.StopCallTimeout,
             cancellationToken: cancellationToken);
         return response.WasRunning;
+    }
+
+    public async Task<AgentLiveStatus?> StatusAsync(CancellationToken token)
+    {
+        var r = await _client.GetStatusAsync(new Proto.GetStatusRequest(),
+            deadline: DateTime.UtcNow.AddSeconds(2), cancellationToken: token);
+        return new(r.Running, r.RunId, r.StepIndex, r.ActiveSlots, r.SlotLimit,
+            r.Completed, r.Skipped, r.Errors, r.HasCpuSeconds ? r.CpuSeconds : null, r.HasRssBytes ? r.RssBytes : null);
     }
 
     private static Proto.Scenario ToProto(Scenario scenario)

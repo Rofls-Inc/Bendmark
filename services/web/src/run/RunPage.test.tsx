@@ -103,7 +103,7 @@ describe('RunPage', () => {
     await tick(POLL_INTERVAL_MS * 3)
     expect(polls(calls)).toHaveLength(2)
     // Прогон завершился: список «Недавних» перечитан с координатора
-    expect(listCalls(calls)).toEqual([expect.objectContaining({ url: '/api/runs?limit=10' })])
+    expect(listCalls(calls)).toEqual([expect.objectContaining({ url: '/api/runs?limit=10&excludeCalibration=true' })])
   })
 
   it('устаревший статус в «Недавних» обновляется при открытии прогона', async () => {

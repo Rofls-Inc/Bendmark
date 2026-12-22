@@ -53,9 +53,10 @@ message StepResult {
   double throughput_rps = 5;
   LatencyPercentiles latency_ms = 6;
   RequestErrors errors = 7;
-  // Scheduled ticks never sent because the worker pool was full.
+  // Scheduled ticks never sent because the generator had no free request slot
+  // or missed the end of the scheduling window.
   // Excluded from request_count, percentiles and errors. Not a service failure.
-  // FindLimit rejects measurements with skipped_count > 0 in v1.
+  // FindLimit rejects skipped_count / (request_count + skipped_count) > 0.001.
   uint64 skipped_count = 8;
   // Successful responses (HTTP 2xx or 3xx) that completed no later than the end of the
   // step's scheduling window. Subset of successful attempts counted in

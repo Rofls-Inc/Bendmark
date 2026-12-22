@@ -32,3 +32,6 @@ Thumbs.db
 
 # env
 .env
+
+# Local generated agent pool
+/docker-compose.agents.generated.yml

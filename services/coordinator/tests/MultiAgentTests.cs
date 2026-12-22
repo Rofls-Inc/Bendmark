@@ -267,6 +267,40 @@ public class MultiAgentRunTests
     }
 
     [Fact]
+    public async Task Changing_selection_does_not_change_active_or_queued_runs()
+    {
+        await using var factory = new CoordinatorFactory { AgentCount = 3 };
+        var client = factory.CreateClient();
+        async Task Select(int count)
+        {
+            using var response = await client.PutAsync("/agents/selection",
+                new StringContent($"{{\"count\":{count}}}", Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        await Select(2);
+        var first = await CreateRunAsync(client);
+        Assert.Equal(first, await factory.Agents[0].WaitStartedAsync());
+        Assert.Equal(first, await factory.Agents[1].WaitStartedAsync());
+        var queued = await CreateRunAsync(client);
+        await Select(1);
+        Assert.Equal(2, (await Api.GetRunAsync(client, queued)).GetProperty("agent_count").GetInt32());
+        Assert.Empty(factory.Agents[2].RunCalls);
+        using (var stop = await client.PostAsync($"/runs/{first}/stop", null))
+            Assert.True(stop.IsSuccessStatusCode);
+        Assert.Equal(queued, await factory.Agents[0].WaitStartedAsync());
+        Assert.Equal(queued, await factory.Agents[1].WaitStartedAsync());
+        Assert.Empty(factory.Agents[2].StopCalls);
+        using (var stop = await client.PostAsync($"/runs/{queued}/stop", null))
+            Assert.True(stop.IsSuccessStatusCode);
+        var next = await CreateRunAsync(client);
+        Assert.Equal(next, await factory.Agents[0].WaitStartedAsync());
+        Assert.Equal(1, (await Api.GetRunAsync(client, next)).GetProperty("agent_count").GetInt32());
+        Assert.Equal(2, factory.Agents[1].RunCalls.Count);
+        using var lastStop = await client.PostAsync($"/runs/{next}/stop", null);
+        Assert.True(lastStop.IsSuccessStatusCode);
+    }
+
+    [Fact]
     public async Task Single_agent_run_has_agent_count_one()
     {
         await using var factory = new CoordinatorFactory();

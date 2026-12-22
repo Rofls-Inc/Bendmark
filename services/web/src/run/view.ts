@@ -36,8 +36,8 @@ export function p99Axis(points: ChartPoint[], threshold = P99_THRESHOLD_MS, { fu
 }
 
 // То же для всех трёх перцентилей сразу
-export function latencyAxis(points: LatencyPoint[], threshold = P99_THRESHOLD_MS): Axis {
-  return latencyMax(points.flatMap((p) => [p.p50, p.p90, p.p99]), threshold)
+export function latencyAxis(points: LatencyPoint[], threshold = P99_THRESHOLD_MS, fullRange = false): Axis {
+  return latencyMax(points.flatMap((p) => [p.p50, p.p90, p.p99]), threshold, fullRange ? Infinity : undefined)
 }
 
 // Перед округлением ограничиваем максимум четырьмя порогами. Тогда верх оси не
@@ -188,9 +188,14 @@ export function toLatencyPoints(steps: StepResult[]): LatencyPoint[] {
     }))
 }
 
-// Номер первой ступени, где агент пропускал запросы. Анализатор берёт только ступени до неё.
+// Допуск совпадает с AnalysisPlan и Python-анализатором.
+export function hasExcessiveSkips(s: StepResult): boolean {
+  return (s.skipped_count ?? 0) * 1000 > s.request_count + (s.skipped_count ?? 0)
+}
+
+// Первая ступень с существенными пропусками.
 export function firstSkippedStep(steps: StepResult[]): number | null {
-  const skipped = steps.filter((s) => s.skipped_count > 0).map((s) => s.index)
+  const skipped = steps.filter((s) => hasExcessiveSkips(s)).map((s) => s.index)
   return skipped.length > 0 ? Math.min(...skipped) : null
 }
 

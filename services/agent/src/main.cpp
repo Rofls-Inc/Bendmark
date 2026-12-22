@@ -32,8 +32,8 @@ void print_usage(const char* prog) {
         << "  --header 'NAME: VALUE' request header, repeatable (CLI only)\n"
         << "  --body TEXT            request body (CLI only; not with GET/DELETE)\n"
         << "  --timeout MS           per-request timeout in ms (default 5000)\n"
-        << "  --max-concurrency N    cap for auto-computed worker count (default 1000)\n"
-        << "  --concurrency N        override worker count (default: auto)\n"
+        << "  --max-concurrency N    cap for auto-computed active request limit (default 1000)\n"
+        << "  --concurrency N        override active request limit (default: auto)\n"
         << "  --json FILE            write result.json (CLI only; default stdout)\n";
 }
 
@@ -221,9 +221,9 @@ int run_cli(int argc, char** argv) {
 
     if (total_skipped > 0) {
         std::cerr << "[warn] " << total_skipped
-                  << " planned requests were skipped across steps: not enough workers.\n"
+                  << " planned requests were skipped across steps: generator capacity or scheduling limit.\n"
                   << "[warn] The analyzer rejects steps with skipped_count > 0. "
-                  << "Increase --max-concurrency or --timeout.\n";
+                  << "Check generator CPU and available request slots before interpreting results.\n";
     }
 
     return 0;

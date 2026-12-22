@@ -27,7 +27,7 @@ describe('недавние прогоны', () => {
   it(`первая страница GET /runs, ${RECENT_LIMIT} штук`, async () => {
     const calls = mockFetch(() => json(200, { runs: [summary('b', 'running'), summary('a')], next_before: 'a' }))
     await refreshRecent()
-    expect(calls.map((c) => c.url)).toEqual([`/api/runs?limit=${RECENT_LIMIT}`])
+    expect(calls.map((c) => c.url)).toEqual([`/api/runs?limit=${RECENT_LIMIT}&excludeCalibration=true`])
     expect(loadRecent()).toEqual({ kind: 'ready', runs: [summary('b', 'running'), summary('a')] })
   })
 

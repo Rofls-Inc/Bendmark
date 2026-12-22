@@ -3,8 +3,7 @@
 // Минимальный HTTP/1.1-сервер для тестов отправителя: принимает соединения на
 // 127.0.0.1, запоминает каждый запрос как пришёл (метод, путь, заголовки, тело)
 // и отвечает 200. Путь /redirect отвечает 302 на /target.
-// Ответы с Connection: close: на каждый запрос новое соединение, разбирать
-// конвейер запросов не нужно.
+// Обычно Connection: close; /keepalive оставляет последовательные запросы на одном соединении.
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -15,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <mutex>
 #include <optional>
@@ -91,6 +91,8 @@ public:
         return "http://127.0.0.1:" + std::to_string(port_) + path;
     }
 
+    int connections() const { return connections_.load(); }
+
     std::vector<CapturedRequest> requests() const {
         std::lock_guard<std::mutex> lk(mu_);
         return requests_;
@@ -103,18 +105,19 @@ private:
             if (::poll(&p, 1, 20) <= 0) continue;
             int client = ::accept(fd_, nullptr, nullptr);
             if (client < 0) continue;
-            handle(client);
+            ++connections_;
+            while (handle(client) && !stopping_.load()) {}
             ::close(client);
         }
     }
 
     // Читает ровно один запрос: заголовки до пустой строки, затем Content-Length байт тела
-    void handle(int client) {
+    bool handle(int client) {
         std::string data;
         char buf[4096];
         size_t header_end = std::string::npos;
         while ((header_end = data.find("\r\n\r\n")) == std::string::npos) {
-            if (!read_some(client, buf, sizeof(buf), data)) return;
+            if (!read_some(client, buf, sizeof(buf), data)) return false;
         }
 
         CapturedRequest req;
@@ -144,17 +147,25 @@ private:
         if (auto cl = req.header("Content-Length")) length = std::stoul(*cl);
         std::string rest = data.substr(header_end + 4);
         while (rest.size() < length) {
-            if (!read_some(client, buf, sizeof(buf), rest)) return;
+            if (!read_some(client, buf, sizeof(buf), rest)) return false;
         }
         req.body = rest.substr(0, length);
 
+        const bool keep_alive = req.target == "/keepalive";
+        if (req.target == "/slow") std::this_thread::sleep_for(std::chrono::milliseconds(180));
         std::string response = req.target == "/redirect"
             ? "HTTP/1.1 302 Found\r\nLocation: /target\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            : "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+            : req.target == "/error"
+                ? "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                : keep_alive
+                    ? "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok"
+                    : "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            requests_.push_back(std::move(req));
+        }
         ::send(client, response.data(), response.size(), MSG_NOSIGNAL);
-
-        std::lock_guard<std::mutex> lk(mu_);
-        requests_.push_back(std::move(req));
+        return keep_alive;
     }
 
     static bool read_some(int client, char* buf, size_t size, std::string& out) {
@@ -169,6 +180,7 @@ private:
     int fd_ = -1;
     int port_ = 0;
     std::atomic<bool> stopping_{false};
+    std::atomic<int> connections_{0};
     std::thread thread_;
     mutable std::mutex mu_;
     std::vector<CapturedRequest> requests_;

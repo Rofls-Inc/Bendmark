@@ -2,6 +2,8 @@
 
 #include <atomic>
 #include <cstddef>
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -31,9 +33,34 @@ struct SendOutcome {
     bool timed_out = false;
 };
 
+using SendClock = std::chrono::steady_clock;
+
+struct CompletedAttempt {
+    SendClock::time_point scheduled, started, finished;
+    SendOutcome outcome;
+};
+
+// One owner thread: submit, advance, wait and destruction are serialized.
+// Destruction cancels every remaining transfer before releasing its resources.
+class AsyncSender {
+public:
+    virtual ~AsyncSender() = default;
+    virtual void submit(SendClock::time_point scheduled) = 0;
+    virtual void advance(const std::function<void(CompletedAttempt)>& completed) = 0;
+    virtual void wait(int timeout_ms) = 0;
+    virtual std::size_t active() const = 0;
+};
+
 class Sender {
 public:
     virtual ~Sender() = default;
+
+    // Existing synchronous implementations (including fake senders) can use
+    // the legacy scheduler. Real HTTP uses a single event loop per scenario.
+    virtual std::unique_ptr<AsyncSender> make_async(const HttpRequest&, long,
+                                                    int, std::atomic<bool>&) {
+        return nullptr;
+    }
 
     virtual SendOutcome send(const HttpRequest& request,
                              long timeout_ms,

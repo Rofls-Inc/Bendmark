@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ValidationError, createRun } from '../api/client'
 import type { Scenario, Step } from '../api/types'
-import { SavedScenarios } from './SavedScenarios'
+import { getPool, type Calibration } from '../agents/api'
+import { AgentCountControl } from '../agents/AgentCountControl'
+import '../agents/agents.css'
 import { Field } from '../components/Field'
 import { State } from '../components/State'
 import { refreshRecent } from '../run/recent'
@@ -37,6 +39,19 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
   const [approximate, setApproximate] = useState(initial?.exact === false)
   const [serverErrors, setServerErrors] = useState<FormErrors>({})
   const [submitting, setSubmitting] = useState(false)
+  const [agentCount, setAgentCount] = useState<number | undefined>()
+  const [calibration, setCalibration] = useState<Calibration | null>(null)
+  const [agentMax, setAgentMax] = useState<number | null>(null)
+  const [agentError, setAgentError] = useState('')
+  const [loadingAgents, setLoadingAgents] = useState(false)
+  async function configureAgents() {
+    setLoadingAgents(true); setAgentError('')
+    try {
+      const pool = await getPool()
+      setAgentMax(pool.available); setAgentCount(pool.selected); setCalibration(pool.calibration)
+    } catch { setAgentError('Не удалось получить конфигурацию пула.') }
+    finally { setLoadingAgents(false) }
+  }
   const headersDetails = useRef<HTMLDetailsElement>(null)
 
   const built = buildSteps(form)
@@ -47,6 +62,9 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
     ...(request.ok ? {} : request.errors),
   }
   const ready = built.ok && request.ok
+  const peak = built.ok ? built.steps.at(-1)?.target_rps ?? 0 : 0
+  const recommended = calibration?.status === 'completed' && calibration.rate >= peak * 1.2 && peak > 0
+    ? calibration.recommended : null
   const warnings: FormWarnings = formWarnings(form, built.ok ? built.steps : null)
   const warn = (field: FormField) => (errors[field] ? undefined : warnings[field])
   const revealHeaders = Boolean(form.headers.trim() || errors.headers)
@@ -68,7 +86,8 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
     setSubmitting(true)
     setServerErrors({})
     try {
-      const run = await createRun(scenario)
+      const scenario = toScenario(form, built.steps)
+      const run = await createRun(scenario, agentCount)
       refreshRecent()
       navigate(`/runs/${run.id}`)
     } catch (err) {
@@ -199,6 +218,14 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
                 />
               </Field>
             </div>
+          </div>
+          <div className="panel-section scenario-panel">
+            <div className="panel-head scenario-panel-head"><h2>Агенты прогона</h2></div>
+            {agentCount === undefined || agentMax === null
+              ? <><p className="hint">Используется текущая конфигурация пула.</p><button type="button" disabled={loadingAgents || submitting} onClick={() => void configureAgents()}>{loadingAgents ? 'Загрузка…' : 'Выбрать количество вручную'}</button></>
+              : <><AgentCountControl value={agentCount} max={agentMax} disabled={submitting} onChange={setAgentCount} /><button type="button" disabled={submitting} onClick={() => setAgentCount(undefined)}>Использовать общий пул</button><p className="hint">Выбор действует только на этот прогон.</p>
+              {recommended != null && recommended <= agentMax ? <button type="button" disabled={submitting} onClick={() => setAgentCount(recommended)}>Выбрать по калибровке · {recommended} аг.</button> : <p className="hint">Для рекомендации нужна успешная локальная калибровка с запасом 20% относительно пика сценария.</p>}</>}
+            {agentError && <p role="alert">{agentError}</p>}
           </div>
         </section>
 

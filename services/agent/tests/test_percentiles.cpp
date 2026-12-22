@@ -44,6 +44,20 @@ void test_edges() {
     test::expect_eq_double(percentile_ms(v, 1000), 50.0, 1e-9, "p1000 = max");
 }
 
+void test_step_exact_percentiles() {
+    RunResult run;
+    for (long i = 100; i >= 1; --i) run.latencies_us.push_back(i * 1000);
+    run.error_count = 12;
+    run.skipped = 3;
+    auto s = compute_step_result(1, {103, 1}, std::move(run));
+    test::expect_eq_long(s.request_count, 100, "100 completed attempts");
+    test::expect_eq_long(s.error_count, 12, "errors retained without per-request objects");
+    test::expect_eq_long(s.skipped_count, 3, "skips separate from errors and count");
+    test::expect_eq_double(s.latency_p50_ms, 50, 1e-9, "exact p50");
+    test::expect_eq_double(s.latency_p90_ms, 90, 1e-9, "exact p90");
+    test::expect_eq_double(s.latency_p99_ms, 99, 1e-9, "exact p99");
+}
+
 } // namespace
 
 int main() {
@@ -52,5 +66,6 @@ int main() {
     test_n1_all_percentiles_equal();
     test_empty_is_zero();
     test_edges();
+    test_step_exact_percentiles();
     return test::finish("test_percentiles");
 }

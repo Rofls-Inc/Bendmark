@@ -71,7 +71,10 @@ public sealed class RunExecutor(
             string? error;
             try
             {
-                (status, error) = await RunOnAgentsAsync(run, active, callCancellation.Token, stoppingToken);
+                if (run.AgentCount > agents.AvailableCount || run.AgentCount < 1)
+                    (status, error) = (RunStatus.Failed, "Недостаточно подготовленных агентов для сохранённой конфигурации прогона");
+                else
+                    (status, error) = await RunOnAgentsAsync(run, active, agents.ForRun(run.AgentCount), callCancellation.Token, stoppingToken);
             }
             finally
             {
@@ -129,23 +132,23 @@ public sealed class RunExecutor(
     // агент занят (RESOURCE_EXHAUSTED) до нагрузки, остальным отменяет вызов и повторяет всю группу
     // после паузы, до Agent:BusyRetryCount раз; на время пауз прогон остаётся running без ступеней
     private async Task<(RunStatus Status, string? Error)> RunOnAgentsAsync(
-        Run run, ActiveRun active, CancellationToken callToken, CancellationToken stoppingToken)
+        Run run, ActiveRun active, AgentGroup group, CancellationToken callToken, CancellationToken stoppingToken)
     {
         try
         {
             var attempts = _agentOptions.BusyRetryCount + 1;
             for (var attempt = 1; ; attempt++)
             {
-                var failure = await RunAttemptAsync(run, callToken);
+                var failure = await RunAttemptAsync(run, group, callToken);
                 if (failure is null)
                     return (RunStatus.Completed, null);
 
                 // По контракту «занят» приходит до нагрузки. Если ступени уже были, повтор
                 // задублировал бы их: такой ответ разбирается как обычная ошибка
                 if (failure is not { Error: RpcException { StatusCode: StatusCode.ResourceExhausted }, BeforeLoad: true })
-                    return Outcome(run.Id, failure, callToken, stoppingToken);
+                    return Outcome(run.Id, failure, group, callToken, stoppingToken);
 
-                var agentName = agents.Describe(failure.Agent);
+                var agentName = group.Describe(failure.Agent);
                 if (attempt == attempts)
                 {
                     // Остановку запросили, пока шёл последний вызов: итог как на промежуточной
@@ -158,7 +161,7 @@ public sealed class RunExecutor(
 
                     logger.LogWarning("Агент занят: прогон {RunId}, {Agent}, попытка {Attempt} из {Attempts}, повторов больше нет",
                         run.Id, agentName, attempt, attempts);
-                    return Outcome(run.Id, failure, callToken, stoppingToken);
+                    return Outcome(run.Id, failure, group, callToken, stoppingToken);
                 }
 
                 logger.LogInformation(
@@ -186,20 +189,20 @@ public sealed class RunExecutor(
     // Одна попытка: Run у всех агентов параллельно. Ступень k попадает в прогон, когда её
     // прислали все агенты. Первая ошибка любого агента отменяет вызовы остальных: их CANCELLED
     // после этой отмены итог не меняет. null - все агенты прислали все ступени и завершили OK
-    private async Task<AgentFailure?> RunAttemptAsync(Run run, CancellationToken callToken)
+    private async Task<AgentFailure?> RunAttemptAsync(Run run, AgentGroup group, CancellationToken callToken)
     {
         var plannedSteps = run.Scenario.Steps ?? [];
-        var agentScenario = ScenarioSplit.ForAgent(run.Scenario, agents.Count);
+        var agentScenario = ScenarioSplit.ForAgent(run.Scenario, group.Count);
         using var groupCancellation = CancellationTokenSource.CreateLinkedTokenSource(callToken);
 
         var gate = new Lock();
-        var received = agents.Agents.Select(_ => new List<StepResultDto>()).ToArray();
+        var received = group.Agents.Select(_ => new List<StepResultDto>()).ToArray();
         var storedCount = 0;
         AgentFailure? failure = null;
 
         async Task PumpAsync(int position)
         {
-            var agent = agents.Agents[position];
+            var agent = group.Agents[position];
             var expectedIndex = 1u;
             try
             {
@@ -219,7 +222,7 @@ public sealed class RunExecutor(
                         while (storedCount < plannedSteps.Count && received.All(steps => steps.Count > storedCount))
                         {
                             var parts = received.Select(steps => steps[storedCount]).ToList();
-                            LogParts(run.Id, parts);
+                            LogParts(run.Id, parts, group);
                             store.AddStep(run.Id, StepMerger.Merge(
                                 (uint)(storedCount + 1), plannedSteps[storedCount], parts));
                             storedCount++;
@@ -243,12 +246,12 @@ public sealed class RunExecutor(
                 }
 
                 // Вне замка: отмена может сразу выполнить продолжения других агентов
-                if (first && agents.Count > 1)
+                if (first && group.Count > 1)
                     groupCancellation.Cancel();
             }
         }
 
-        await Task.WhenAll(Enumerable.Range(0, agents.Count).Select(PumpAsync));
+        await Task.WhenAll(Enumerable.Range(0, group.Count).Select(PumpAsync));
         // При отмене другой поток ещё может вернуть уже готовую ступень. Решаем,
         // можно ли повторить группу, только когда все потоки закончились.
         return failure is null ? null : failure with
@@ -258,7 +261,7 @@ public sealed class RunExecutor(
     }
 
     // Ступени отдельных агентов в базе не хранятся; лог показывает, какой агент выбивается
-    private void LogParts(Guid runId, IReadOnlyList<StepResultDto> parts)
+    private void LogParts(Guid runId, IReadOnlyList<StepResultDto> parts, AgentGroup group)
     {
         if (parts.Count == 1)
             return;
@@ -267,14 +270,14 @@ public sealed class RunExecutor(
             var part = parts[i];
             logger.LogInformation(
                 "Прогон {RunId}, ступень {Index}, {Agent}: запросов {Requests}, ошибок {Errors}, пропусков {Skipped}, p99 {P99} мс",
-                runId, part.Index, agents.Describe(agents.Agents[i]), part.RequestCount, part.Errors.Count,
+                runId, part.Index, group.Describe(group.Agents[i]), part.RequestCount, part.Errors.Count,
                 part.SkippedCount, part.LatencyMs.P99);
         }
     }
 
     // Статус прогона по ошибке агента; текст ошибки - с указанием агента, если их несколько
     private (RunStatus Status, string? Error) Outcome(
-        Guid runId, AgentFailure failure, CancellationToken callToken, CancellationToken stoppingToken)
+        Guid runId, AgentFailure failure, AgentGroup group, CancellationToken callToken, CancellationToken stoppingToken)
     {
         switch (failure.Error)
         {
@@ -283,15 +286,15 @@ public sealed class RunExecutor(
                     store.IsStopRequested(runId), stoppingToken.IsCancellationRequested);
                 if (status == RunStatus.Failed)
                     logger.LogWarning(e, "{Agent} завершил прогон {RunId} с ошибкой {Code}",
-                        agents.Describe(failure.Agent), runId, e.StatusCode);
+                        group.Describe(failure.Agent), runId, e.StatusCode);
                 // Остановка координатора относится ко всему прогону, а не к агенту
-                return (status, error is null or CoordinatorStopped ? error : agents.WithAgent(failure.Agent, error));
+                return (status, error is null or CoordinatorStopped ? error : group.WithAgent(failure.Agent, error));
             case OperationCanceledException when callToken.IsCancellationRequested:
                 return (RunStatus.Aborted, stoppingToken.IsCancellationRequested ? CoordinatorStopped : null);
             default:
                 logger.LogError(failure.Error, "Ошибка обмена с агентом в прогоне {RunId}: {Agent}",
-                    runId, agents.Describe(failure.Agent));
-                return (RunStatus.Failed, agents.WithAgent(failure.Agent, $"Ошибка обмена с агентом: {failure.Error.Message}"));
+                    runId, group.Describe(failure.Agent));
+                return (RunStatus.Failed, group.WithAgent(failure.Agent, $"Ошибка обмена с агентом: {failure.Error.Message}"));
         }
     }
 
@@ -338,7 +341,8 @@ public sealed class RunExecutor(
         else if (active is not null)
         {
             // Stop у всех агентов сразу: время ответа то же, что с одним агентом
-            var stops = await Task.WhenAll(agents.Agents.Select(a => StopOnAgentAsync(a, runId, cancellationToken)));
+            var count = store.Get(runId, includeTelemetry: false)?.AgentCount ?? 0;
+            var stops = await Task.WhenAll(agents.Agents.Take(count).Select(a => StopOnAgentAsync(a, runId, cancellationToken)));
             var wasRunning = stops.Any(stopped => stopped);
 
             if (!await active.WaitAsync(FinishGrace, cancellationToken))

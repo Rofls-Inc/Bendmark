@@ -115,10 +115,17 @@ builder.Services.AddSingleton<RunStore>();
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton<RunQueue>();
 builder.Services.AddSingleton<RunExecutor>();
+builder.Services.AddSingleton<AgentPool>();
 builder.Services.AddHostedService<RunWorker>();
 
 // Агенты из Agent:Addresses или один Agent:Address (#78)
-builder.Services.AddSingleton(services => AgentGroup.Connect(services.GetRequiredService<IOptions<AgentOptions>>()));
+builder.Services.AddSingleton(services =>
+{
+    var group = AgentGroup.Connect(services.GetRequiredService<IOptions<AgentOptions>>());
+    if (services.GetRequiredService<RunStore>().ReadAgentSelection() is { } saved)
+        group.Select(Math.Clamp(saved, 1, group.AvailableCount));
+    return group;
+});
 
 builder.Services.AddKeyedSingleton<GrpcChannel>(AnalyzerOptions.SectionName, (services, _) =>
     GrpcChannel.ForAddress(services.GetRequiredService<IOptions<AnalyzerOptions>>().Value.Address));
@@ -130,6 +137,11 @@ var app = builder.Build();
 
 // Проверка живости для healthcheck в docker-compose.yml
 app.MapHealthChecks("/health");
+app.MapGet("/agents", (AgentPool pool, CancellationToken token) => pool.ReadAsync(token));
+app.MapPut("/agents/selection", (PoolSelection selection, AgentPool pool) => pool.Select(selection));
+app.MapPost("/agents/calibration", (CalibrationRequest request, AgentPool pool) => pool.Start(request));
+app.MapPost("/agents/calibration/stop", (AgentPool pool) => pool.Cancel());
+app.MapGet("/agents/calibration-target", () => Results.NoContent());
 
 app.MapGet("/chaos", (ChaosLab lab, CancellationToken token) => lab.Control(null, token));
 app.MapPut("/chaos", (FaultSettings settings, ChaosLab lab, CancellationToken token) => lab.Control(settings, token));
@@ -140,7 +152,7 @@ app.MapGet("/emulator/config", (EmulatorLab lab, CancellationToken token) => lab
 app.MapPut("/emulator/config", (HttpRequest request, EmulatorLab lab, RunStore store, CancellationToken token) =>
     lab.UpdateAsync(request, store, token));
 
-app.MapPost("/runs", async (HttpRequest request, RunStore store, RunQueue queue, AgentGroup agents,
+app.MapPost("/runs", async (HttpRequest request, RunStore store, RunQueue queue, AgentGroup agents, int? agentCount,
     EmulatorLab lab, CancellationToken token) =>
 {
     var (scenario, error) = await ScenarioReader.ReadAsync(request);
@@ -151,14 +163,16 @@ app.MapPost("/runs", async (HttpRequest request, RunStore store, RunQueue queue,
     if (errors.Count > 0)
         return Results.ValidationProblem(errors);
 
-    var run = await lab.QueueRunAsync(scenario!, agents.Count, store, queue, token);
+    if (agentCount is { } count && (count < 1 || count > agents.AvailableCount))
+        return Results.Problem($"Укажите от 1 до {agents.AvailableCount} агентов.", statusCode: 400);
+    var run = await lab.QueueRunAsync(scenario!, agentCount ?? agents.Count, store, queue, token);
     return Results.Created($"/runs/{run.Id}", new { run.Id, run.Status });
 });
 
 // Список прогонов от новых к старым; следующая страница - ?before=<next_before>
 const int DefaultPageSize = 20;
 const int MaxPageSize = 100;
-app.MapGet("/runs", (int? limit, Guid? before, RunStore store) =>
+app.MapGet("/runs", (int? limit, Guid? before, bool? excludeCalibration, RunStore store) =>
 {
     var pageSize = limit ?? DefaultPageSize;
     if (pageSize is < 1 or > MaxPageSize)
@@ -167,7 +181,7 @@ app.MapGet("/runs", (int? limit, Guid? before, RunStore store) =>
             ["limit"] = [$"Должно быть от 1 до {MaxPageSize}"],
         });
 
-    return store.List(pageSize, before) is { } page
+    return store.List(pageSize, before, excludeCalibration ?? false) is { } page
         ? Results.Ok(page)
         : Results.ValidationProblem(new Dictionary<string, string[]>
         {

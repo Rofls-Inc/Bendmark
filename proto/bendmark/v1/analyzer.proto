@@ -13,7 +13,7 @@ service AnalyzerService {
 message FindLimitRequest {
   // A non-empty, ordered prefix of completed steps, including from an aborted run.
   // target_rps must strictly increase here; Scenario itself has no such requirement.
-  // Reject zero request_count or positive skipped_count with FAILED_PRECONDITION:
+  // Reject zero request_count or skipped share above 0.1% with FAILED_PRECONDITION:
   // these measurements cannot establish a service limit.
   repeated StepResult steps = 1;
   // May be absent: use the documented defaults for every omitted threshold.

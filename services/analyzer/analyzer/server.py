@@ -15,7 +15,7 @@ import grpc
 
 from .diagnosis import Cause, Confidence, Diagnosis, Status, diagnose
 from .limit import LimitResult, find_limit
-from .result import Step
+from .result import Step, excessive_skips
 from .telemetry import confirm_saturation
 
 GENERATED = Path(__file__).resolve().parents[1] / "generated"
@@ -101,7 +101,7 @@ def _to_steps(results) -> list[Step]:
 def _check_measurable(results) -> None:
     """Пропуски агента и ступени без ответов не определяют предел сервиса."""
     for result in results:
-        if result.skipped_count > 0:
+        if excessive_skips(result.request_count, result.skipped_count):
             raise AnalysisError(
                 grpc.StatusCode.FAILED_PRECONDITION,
                 f"ступень {result.index}: агент пропустил {result.skipped_count} запросов; "

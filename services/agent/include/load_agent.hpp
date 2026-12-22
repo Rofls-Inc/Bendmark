@@ -10,12 +10,22 @@
 #include <string>
 #include <vector>
 
+struct LiveMetrics {
+    std::atomic<unsigned> step{0}, active{0}, limit{0};
+    std::atomic<unsigned long long> completed{0}, skipped{0}, errors{0};
+    void begin(unsigned index, unsigned capacity) {
+        step.store(index); active.store(0); limit.store(capacity);
+        completed.store(0); skipped.store(0); errors.store(0);
+    }
+};
+
 struct ScenarioConfig {
     HttpRequest request;
     std::vector<StepConfig> steps;
     long timeout_ms = 5000;
     int max_concurrency = 1000;
     int concurrency_override = 0;
+    LiveMetrics* live = nullptr;
 };
 
 struct ScenarioResult {
