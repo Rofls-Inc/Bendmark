@@ -159,3 +159,60 @@ describe('ScenarioPage', () => {
       expect(screen.getByText('Заголовки запроса').closest('details')?.open).toBe(true)
   })
 })
+
+describe('Мои сценарии', () => {
+  afterEach(() => {
+    localStorage.removeItem('bendmark.scenarios.v1')
+    vi.restoreAllMocks()
+  })
+
+  it('сохраняет без запуска, после повторного открытия запускает из списка с сохранёнными параметрами', async () => {
+    const calls = mockFetch(({ method }) => method === 'POST'
+      ? json(201, { id: 'saved-run', status: 'created' })
+      : json(200, { runs: [], next_before: null }))
+    const page = renderPage()
+    const user = userEvent.setup()
+    const name = screen.getByDisplayValue('abstock-home-ramp')
+    await user.clear(name)
+    await user.type(name, 'Заказы')
+    await user.selectOptions(screen.getByDisplayValue('GET'), 'POST')
+    await user.type(screen.getByPlaceholderText('Content-Type: application/json'), 'Content-Type: text/plain')
+    await user.type(screen.getByPlaceholderText('{"quantity": 5}'), 'sample')
+    await user.click(screen.getByText('Мои сценарии'))
+    await user.click(screen.getByText('Сохранить сценарий'))
+    expect(calls).toHaveLength(0)
+    page.unmount()
+    renderPage()
+    await user.click(screen.getByText('Мои сценарии'))
+    await user.click(screen.getByRole('button', { name: 'Запустить Заказы' }))
+    expect(await screen.findByText('страница прогона saved-run')).toBeTruthy()
+    expect(calls[0].body).toMatchObject({
+      name: 'Заказы', target: { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'sample' },
+    })
+  })
+
+  it('заменяет по имени, открывает для редактирования и удаляет из списка', async () => {
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(screen.getByText('Мои сценарии'))
+    await user.click(screen.getByText('Сохранить сценарий'))
+    await user.type(screen.getByDisplayValue('http://abstock:8080/'), 'test')
+    await user.click(screen.getByText('Заменить сценарий'))
+    await user.clear(screen.getByDisplayValue('http://abstock:8080/test'))
+    await user.click(screen.getByText('Открыть'))
+    expect(screen.getByDisplayValue('http://abstock:8080/test')).toBeTruthy()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await user.click(screen.getByText('Мои сценарии'))
+    await user.click(screen.getByText('Удалить'))
+    expect(screen.queryByText('Открыть')).toBeNull()
+  })
+
+  it('сообщает об ошибке хранилища и оставляет обычный запуск доступным', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    renderPage()
+    await userEvent.click(screen.getByText('Мои сценарии'))
+    await userEvent.click(screen.getByText('Сохранить сценарий'))
+    expect(screen.getByRole('alert').textContent).toContain('Не удалось записать')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Запустить' }).disabled).toBe(false)
+  })
+})

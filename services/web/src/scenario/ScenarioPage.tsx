@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ValidationError, createRun } from '../api/client'
 import type { Scenario, Step } from '../api/types'
+import { SavedScenarios } from './SavedScenarios'
 import { Field } from '../components/Field'
 import { State } from '../components/State'
 import { refreshRecent } from '../run/recent'
@@ -32,6 +33,8 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
     return scenario ? formFromScenario(scenario) : null
   })
   const [form, setForm] = useState<ScenarioForm>(initial?.form ?? defaultForm)
+  const [showSaved, setShowSaved] = useState(false)
+  const [approximate, setApproximate] = useState(initial?.exact === false)
   const [serverErrors, setServerErrors] = useState<FormErrors>({})
   const [submitting, setSubmitting] = useState(false)
   const headersDetails = useRef<HTMLDetailsElement>(null)
@@ -59,14 +62,12 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
     setServerErrors((prev) => ({ ...prev, [field]: undefined, form: undefined }))
   }
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!built.ok || !request.ok || submitting)
+  const launch = async (scenario: Scenario) => {
+    if (submitting)
       return
     setSubmitting(true)
     setServerErrors({})
     try {
-      const scenario = toScenario(form, built.steps)
       const run = await createRun(scenario)
       refreshRecent()
       navigate(`/runs/${run.id}`)
@@ -76,6 +77,22 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
         : { form: err instanceof Error ? err.message : 'Не удалось создать прогон' })
       setSubmitting(false)
     }
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (built.ok && request.ok)
+      void launch(toScenario(form, built.steps))
+  }
+
+  const chooseSaved = (saved: ScenarioForm, start: boolean) => {
+    setForm(saved)
+    setServerErrors({})
+    setApproximate(false)
+    setShowSaved(false)
+    const plan = buildSteps(saved)
+    if (start && plan.ok && buildRequest(saved).ok)
+      void launch(toScenario(saved, plan.steps))
   }
 
   const headersField = (
@@ -100,14 +117,18 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
               <h1>{form.name.trim() || 'Новый сценарий'}</h1>
             </div>}
         <div className="actions">
+          <button type="button" aria-expanded={showSaved} onClick={() => setShowSaved(!showSaved)}>
+            Мои сценарии
+          </button>
           <button type="submit" className="primary" disabled={!ready || submitting}>
             {submitting ? 'Запускаем…' : 'Запустить'}
           </button>
         </div>
       </header>
 
+      {showSaved && <SavedScenarios form={form} submitting={submitting} onChoose={chooseSaved} />}
       {errors.form && <p className="alert" role="alert">{errors.form}</p>}
-      {initial && !initial.exact && (
+      {approximate && (
         <p className="note">
           Ступени прошлого прогона не укладываются в «от / до / шаг»: форма заполнена по первой и последней ступени.
         </p>

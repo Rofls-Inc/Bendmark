@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import type { RunSummary } from './api/types'
+import { HistoryPage } from './history/HistoryPage'
 import { Logo } from './components/Logo'
 import { InvestigationPage } from './run/InvestigationPage'
 import { State } from './components/State'
@@ -37,6 +38,7 @@ export function App() {
           <Route path="/regressions" element={<RegressionSearch desktop={desktop} />} />
           <Route path="/lab/map" element={<LoadMapPage desktop={desktop} />} />
           <Route path="/chaos" element={<ChaosPage desktop={desktop} />} />
+          <Route path="/history" element={<HistoryPage desktop={desktop} />} />
           <Route path="/compare" element={
             <Suspense fallback={<div className="page"><State kind="loading" title="Загружаем…" /></div>}>
               <ComparePage desktop={desktop} />
@@ -147,6 +149,13 @@ function Sidebar({ desktop, collapsed, onToggle }: {
                 stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span className="nav-label">Регрессии</span>
+          </NavLink>
+          <NavLink to="/history" aria-label="История прогонов" title={desktop ? 'История прогонов' : undefined}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2 3v3h3M2 6a6 6 0 1 1 .3 4.8M8 5v3l2 1.5"
+                stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="nav-label">История прогонов</span>
           </NavLink>
           <NavLink to="/compare" aria-label="Сравнение прогонов" title={desktop ? 'Сравнение прогонов' : undefined}>
             {desktop && (
