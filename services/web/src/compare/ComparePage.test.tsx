@@ -80,3 +80,18 @@ function example(id: string, workers: number, p99: number, errorRate: number, su
     }],
   }
 }
+
+it('различает по дате старые прогоны одного сценария за пределами первой страницы', async () => {
+  mockFetch(({ url }) => {
+    if (url.startsWith('/api/runs?')) return json(200, { runs: [], next_before: null })
+    return json(200, {
+      ...limitFoundRun, id: url.split('/').at(-1),
+      created_at: url.endsWith('/old') ? '2025-01-02T12:00:00Z' : '2026-01-02T12:00:00Z',
+    })
+  })
+  render(<MemoryRouter initialEntries={['/compare?before=old&after=new']}><ComparePage /></MemoryRouter>)
+  const before = screen.getByRole('combobox', { name: 'До' })
+  const after = screen.getByRole('combobox', { name: 'После' })
+  expect(await within(before).findByRole('option', { name: /2025/ })).toBeTruthy()
+  expect(within(after).getByRole('option', { name: /2026/ })).toBeTruthy()
+})

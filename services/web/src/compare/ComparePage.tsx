@@ -4,6 +4,7 @@ import { getRun, listRuns } from '../api/client'
 import type { Run, RunList, RunSummary } from '../api/types'
 import { Field } from '../components/Field'
 import { State } from '../components/State'
+import { formatRunDate } from '../run/view'
 import { Comparison } from './Comparison'
 
 type Compared = { beforeId: string; afterId: string } & (
@@ -143,12 +144,12 @@ function RunSelect({ label, runs, selected, other, fallback, desktop, onChange }
       <select value={selected} onChange={(event) => onChange(event.target.value)}>
         <option value="">Выбери прогон</option>
         {selected && !runs.some((run) => run.id === selected) &&
-          <option value={selected}>{fallback?.scenario.name ?? selected.slice(0, 8)}</option>}
+          <option value={selected}>
+            {fallback ? `${fallback.scenario.name} · ${formatRunDate(fallback.created_at)}` : selected.slice(0, 8)}
+          </option>}
         {runs.map((run) => (
           <option key={run.id} value={run.id} disabled={run.id === other}>
-            {run.scenario_name ?? run.id.slice(0, 8)} · {new Date(run.created_at).toLocaleString('ru-RU', {
-              month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-            })}
+            {run.scenario_name ?? run.id.slice(0, 8)} · {formatRunDate(run.created_at)}
           </option>
         ))}
       </select>
