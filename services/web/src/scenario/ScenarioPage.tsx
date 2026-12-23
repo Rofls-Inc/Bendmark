@@ -7,6 +7,7 @@ import { AgentCountControl } from '../agents/AgentCountControl'
 import '../agents/agents.css'
 import { Field } from '../components/Field'
 import { State } from '../components/State'
+import { SavedScenarios } from './SavedScenarios'
 import { refreshRecent } from '../run/recent'
 import { formatDuration, formatNumber } from '../run/view'
 import {
@@ -86,7 +87,6 @@ export function ScenarioPage({ desktop = false }: { desktop?: boolean }) {
     setSubmitting(true)
     setServerErrors({})
     try {
-      const scenario = toScenario(form, built.steps)
       const run = await createRun(scenario, agentCount)
       refreshRecent()
       navigate(`/runs/${run.id}`)
