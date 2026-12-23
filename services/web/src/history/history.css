@@ -1,0 +1,139 @@
+.history-tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin: calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0;
+  padding: var(--s-4);
+  border-bottom: 1px solid var(--line-1);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--surface);
+}
+
+.history-tools .field {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+.history-tools .actions {
+  gap: var(--s-4);
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-dense);
+}
+
+.history-list li {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line-1);
+}
+
+.history-list li:hover {
+  background: var(--surface-2);
+}
+
+.history-list li:has(:checked) {
+  background: var(--accent-soft);
+}
+
+.history-list label {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 40px;
+}
+
+.history-list label:has(:enabled) {
+  cursor: pointer;
+}
+
+.history-list input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.history-list input:disabled {
+  cursor: default;
+  opacity: .45;
+}
+
+.history-list a {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 155px 90px 110px 16px;
+  align-items: center;
+  justify-items: start;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-2);
+  text-decoration: none;
+}
+
+.history-name {
+  color: var(--text-1);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.history-list a:hover .history-name {
+  color: var(--accent-strong);
+}
+
+@media (max-width: 900px) {
+  .history-tools {
+    top: 49px;
+  }
+}
+
+@media (max-width: 740px) {
+  .history-tools .field {
+    max-width: none;
+  }
+
+  .history-tools .actions {
+    flex: auto;
+    justify-content: space-between;
+  }
+
+  .history-list a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-1);
+  }
+
+  .history-list .status {
+    grid-area: 1 / 2;
+  }
+
+  .history-list time {
+    font-size: var(--fs-caption);
+  }
+
+  .history-list code {
+    justify-self: end;
+  }
+
+  .history-list svg {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .history-list time {
+    grid-column: 1 / -1;
+  }
+
+  .history-list code {
+    display: none;
+  }
+}

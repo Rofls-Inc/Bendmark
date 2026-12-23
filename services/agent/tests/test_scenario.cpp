@@ -12,7 +12,7 @@ void test_indexes_and_fractional_duration() {
     auto sender = std::make_shared<FakeSender>(std::chrono::microseconds(100));
 
     ScenarioConfig sc;
-    sc.url = "http://fake";
+    sc.request.url = "http://fake";
     sc.timeout_ms = 5000;
     sc.max_concurrency = 1000;
     sc.steps = {
@@ -30,6 +30,13 @@ void test_indexes_and_fractional_duration() {
     if (results.size() != 3) return;
 
     for (size_t i = 0; i < results.size(); ++i) {
+        test::expect_eq_long(results[i].samples.size(), results[i].request_count,
+                             "low rate preserves every sent request");
+        for (const auto& s : results[i].samples) {
+            test::expect(s.scheduled_us >= 0 && s.scheduled_us <= s.started_us &&
+                         s.started_us <= s.finished_us, "monotonic trace offsets");
+            test::expect(s.http_code == 200 && !s.timed_out, "successful HTTP trace");
+        }
         test::expect_eq_long(results[i].index,
                              static_cast<long long>(i + 1),
                              "index sequential from 1");
@@ -44,7 +51,7 @@ void test_skipped_step_is_still_emitted_and_scenario_continues() {
     auto sender = std::make_shared<FakeSender>(std::chrono::milliseconds(50));
 
     ScenarioConfig sc;
-    sc.url = "http://fake";
+    sc.request.url = "http://fake";
     sc.timeout_ms = 5000;
     sc.max_concurrency = 1000;
     sc.concurrency_override = 1;
@@ -70,7 +77,7 @@ void test_on_step_callback_called_for_each_step() {
     auto sender = std::make_shared<FakeSender>(std::chrono::microseconds(100));
 
     ScenarioConfig sc;
-    sc.url = "http://fake";
+    sc.request.url = "http://fake";
     sc.timeout_ms = 5000;
     sc.max_concurrency = 1000;
     sc.steps = {

@@ -1,0 +1,112 @@
+.chaos .panel {
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.chaos .chaos-path {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: var(--s-3);
+}
+
+.chaos-path div {
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--ok-soft);
+  color: var(--ok);
+  text-align: center;
+}
+
+.chaos-path div[data-fault=true] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.chaos-path div span {
+  display: block;
+  font-size: 13px;
+}
+
+.chaos-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+  gap: var(--s-3);
+}
+
+.chaos label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s-1);
+  font-size: 14px;
+}
+
+.chaos input[type=range] {
+  grid-column: 1 / -1;
+  accent-color: var(--accent);
+  width: 100%;
+  cursor: pointer;
+}
+
+.chaos summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.chaos details p {
+  margin-block: var(--s-2);
+  overflow-wrap: anywhere;
+}
+
+.chaos-chart {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-block: var(--s-3);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.chaos-chart > div {
+  text-align: center;
+  display: grid;
+  gap: var(--s-1);
+  font-size: clamp(12px, 1vw, 15px);
+}
+
+.chaos-chart small {
+  color: var(--text-2);
+  margin-bottom: var(--s-2);
+}
+
+.chaos-bar {
+  height: 110px;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.chaos-bar i {
+  width: 45%;
+  background: var(--accent);
+  border-radius: 5px 5px 0 0;
+  transition: height 0.3s;
+}
+
+.chaos-chart > div:nth-child(2) i {
+  background: var(--warn);
+}
+
+.chaos-conclusion {
+  border-inline-start: 3px solid var(--accent);
+  padding-left: var(--s-3);
+}
+
+@media (max-width: 940px) {
+  .chaos-grid { grid-template-columns: minmax(0, 1fr); }
+  .chaos-path div { padding: var(--s-2); }
+}

@@ -36,9 +36,9 @@ jobs:
           cache: npm
           cache-dependency-path: services/web/package-lock.json
 
-      - name: Demo result matches testdata
-        # Демо-прогон собран на копии: образ собирается из services/web и не видит testdata
-        run: cmp src/demo/result.json ../../testdata/results/limit-found.json
+      - name: Report fixture matches testdata
+        # Образ собирается из services/web и не видит testdata.
+        run: cmp src/test/limit-found.json ../../testdata/results/limit-found.json
 
       - name: Install
         run: npm ci

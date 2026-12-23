@@ -32,7 +32,9 @@ public class GrpcAgentRunnerTests
             Script = async (request, stream, _) =>
             {
                 await stream.WriteAsync(Response(request, ProtoStep(1, 100, 45, requests: 4500, errors: 0)));
-                await stream.WriteAsync(Response(request, ProtoStep(2, 150, 45.5, requests: 6825, errors: 27, skipped: 3)));
+                var second = ProtoStep(2, 150, 45.5, requests: 6825, errors: 27, skipped: 3);
+                second.SuccessfulCompletedInStep = 0;
+                await stream.WriteAsync(Response(request, second));
             },
         };
         await using var host = await AgentHost.StartAsync(agent);
@@ -57,6 +59,8 @@ public class GrpcAgentRunnerTests
         Assert.InRange(remaining, 100.0, 131.0);
 
         Assert.Equal(2, steps.Count);
+        Assert.Null(steps[0].SuccessfulCompletedInStep);
+        Assert.Null(steps[0].SuccessfulRpsInStep);
         var second = steps[1];
         Assert.Equal(2u, second.Index);
         Assert.Equal(150.0, second.TargetRps);
@@ -67,6 +71,59 @@ public class GrpcAgentRunnerTests
         Assert.Equal(27UL, second.Errors.Count);
         Assert.Equal(0.4, second.Errors.RatePercent);
         Assert.Equal(3UL, second.SkippedCount);
+        Assert.Equal(0UL, second.SuccessfulCompletedInStep);
+        Assert.Equal(0.0, second.SuccessfulRpsInStep);
+    }
+
+    [Fact]
+    public async Task Sends_method_headers_and_body()
+    {
+        var agent = new ScriptedAgent
+        {
+            Script = async (request, stream, _) =>
+                await stream.WriteAsync(Response(request, ProtoStep(1, 100, 45, requests: 4500, errors: 0))),
+        };
+        await using var host = await AgentHost.StartAsync(agent);
+        var runner = host.CreateRunner();
+        var scenario = TwoSteps with
+        {
+            Target = new Target
+            {
+                Url = "http://abstock:8080/orders",
+                Method = "POST",
+                Headers = new() { ["Content-Type"] = "application/json", ["X-Empty"] = "" },
+                Body = "{\"qty\": 5}",
+            },
+            Steps = [new Step { TargetRps = 100, DurationSeconds = 45 }],
+        };
+
+        await foreach (var _ in runner.RunAsync(Guid.NewGuid(), scenario, CancellationToken.None)) { }
+
+        var target = agent.Received!.Scenario.Target;
+        Assert.Equal("POST", target.Method);
+        Assert.Equal("{\"qty\": 5}", target.Body);
+        Assert.Equal(2, target.Headers.Count);
+        Assert.Equal("application/json", target.Headers["Content-Type"]);
+        Assert.Equal("", target.Headers["X-Empty"]);
+    }
+
+    [Fact]
+    public async Task Get_without_headers_sends_empty_map_and_body()
+    {
+        var agent = new ScriptedAgent
+        {
+            Script = async (request, stream, _) =>
+            {
+                for (uint i = 1; i <= 2; i++)
+                    await stream.WriteAsync(Response(request, ProtoStep(i, 100 + 50 * (i - 1), 45, requests: 4500, errors: 0)));
+            },
+        };
+        await using var host = await AgentHost.StartAsync(agent);
+        await foreach (var _ in host.CreateRunner().RunAsync(Guid.NewGuid(), TwoSteps, CancellationToken.None)) { }
+
+        var target = agent.Received!.Scenario.Target;
+        Assert.Empty(target.Headers);
+        Assert.Equal("", target.Body);
     }
 
     [Fact]

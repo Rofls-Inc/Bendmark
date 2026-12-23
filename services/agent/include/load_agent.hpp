@@ -10,12 +10,22 @@
 #include <string>
 #include <vector>
 
+struct LiveMetrics {
+    std::atomic<unsigned> step{0}, active{0}, limit{0};
+    std::atomic<unsigned long long> completed{0}, skipped{0}, errors{0};
+    void begin(unsigned index, unsigned capacity) {
+        step.store(index); active.store(0); limit.store(capacity);
+        completed.store(0); skipped.store(0); errors.store(0);
+    }
+};
+
 struct ScenarioConfig {
-    std::string url;
+    HttpRequest request;
     std::vector<StepConfig> steps;
     long timeout_ms = 5000;
     int max_concurrency = 1000;
     int concurrency_override = 0;
+    LiveMetrics* live = nullptr;
 };
 
 struct ScenarioResult {
@@ -29,7 +39,7 @@ using CancelCheck = std::function<bool()>;
 
 int compute_workers(const StepConfig& step, const ScenarioConfig& opt);
 
-std::optional<StepResult> run_step(const std::string& url,
+std::optional<StepResult> run_step(const HttpRequest& request,
                                    const StepConfig& step,
                                    int index,
                                    const ScenarioConfig& opt,

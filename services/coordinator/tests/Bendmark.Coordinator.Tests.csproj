@@ -26,8 +26,11 @@
     <Content Include="../../../testdata/scenarios/**/*"
              Link="testdata/scenarios/%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../../testdata/results/limit-found.json"
-             Link="testdata/results/limit-found.json"
+    <Content Include="../../../testdata/telemetry/*.json"
+             Link="testdata/telemetry/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../testdata/results/*.json"
+             Link="testdata/results/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -5,7 +5,6 @@ import type { Run } from '../api/types'
 interface Props {
   runId: string
   onStopped: (run: Run) => void
-  disabled?: boolean
 }
 
 type State =
@@ -17,7 +16,7 @@ type State =
 
 // Остановка в два нажатия: случайный клик не должен обрывать прогон.
 // Координатор отвечает, когда агент снял нагрузку (обычно сразу, но до 15 с).
-export function StopButton({ runId, onStopped, disabled }: Props) {
+export function StopButton({ runId, onStopped }: Props) {
   const [state, setState] = useState<State>({ kind: 'idle' })
 
   const stop = async () => {
@@ -47,7 +46,7 @@ export function StopButton({ runId, onStopped, disabled }: Props) {
       <button
         type="button"
         className="danger"
-        disabled={disabled || state.kind === 'stopping' || state.kind === 'pending'}
+        disabled={state.kind === 'stopping' || state.kind === 'pending'}
         onClick={() => setState({ kind: 'confirm' })}
       >
         {state.kind === 'stopping' ? 'Останавливаем…' : 'Остановить'}

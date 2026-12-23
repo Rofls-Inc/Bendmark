@@ -1,0 +1,88 @@
+name: Bendmark performance
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - "action.yml"
+      - "scripts/regression/application.yml"
+      - "services/emulator/**"
+      - "scripts/performance_gate.py"
+      - "scripts/test_performance_gate.py"
+      - "scripts/check_revision.py"
+      - "scripts/regression_profiles.py"
+      - "scripts/regression/emulator.yml"
+      - "scripts/regression/stand.yml"
+      - ".github/workflows/performance.yml"
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Базовая ревизия эмулятора (SHA или ветка origin/...)"
+        required: true
+        type: string
+      candidate:
+        description: "Проверяемая ревизия"
+        required: true
+        type: string
+        default: HEAD
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  action-smoke:
+    if: github.event_name == 'pull_request'
+    name: Test reusable action
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./
+        id: bendmark
+        with:
+          context: services/emulator
+          endpoint: /work
+          target-rps: "12"
+          duration: "5"
+      - name: Check action output
+        env:
+          STATUS: ${{ steps.bendmark.outputs.status }}
+        run: test "$STATUS" = passed
+
+  compare:
+    name: Compare emulator p99
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test comparison rules
+        run: python3 -m unittest discover -s scripts -p 'test_performance_gate.py'
+
+      - name: Compare base with proposed merge
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          CANDIDATE: ${{ inputs.candidate || github.sha }}
+        run: python3 scripts/performance_gate.py -- "$BASE" "$CANDIDATE"
+
+      - name: Save measurements and verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bendmark-performance
+          path: |
+            build/performance-gate/**/*.json
+            build/performance-gate/**/summary.md
+          retention-days: 14

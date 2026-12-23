@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
     <!-- Версии согласованы с CI контрактов: Protobuf 29.3, gRPC 1.70.0 -->
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
@@ -16,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="models/emulator-nearest-centroid.json" LogicalName="Bendmark.EmulatorMlModel" />
     <!-- Клиенты из общих контрактов. Классы internal: тестовый проект генерирует из тех же
          .proto серверные заготовки, и одноимённые публичные типы конфликтовали бы.
          Сборка в Docker (#36) должна идти из корня репозитория, чтобы proto/ был в контексте -->

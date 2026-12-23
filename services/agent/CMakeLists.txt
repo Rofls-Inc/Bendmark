@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(CURL REQUIRED)
+find_package(CURL 7.66 REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Protobuf REQUIRED)
 find_package(gRPC CONFIG REQUIRED)
@@ -65,6 +65,7 @@ target_link_libraries(agent_proto PUBLIC gRPC::grpc++ protobuf::libprotobuf)
 
 add_library(load_agent_core
     src/load_agent.cpp
+    src/request.cpp
     src/sender_http.cpp
 )
 target_include_directories(load_agent_core PUBLIC include)

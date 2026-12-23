@@ -19,16 +19,67 @@ namespace Bendmark.Coordinator.Tests;
 // Координатор с фейковыми агентом и анализатором вместо gRPC
 public sealed class CoordinatorFactory : WebApplicationFactory<Program>
 {
-    public FakeAgentRunner Agent { get; } = new();
+    private bool _ownsDatabase = true;
+
+    // Хост на чужой базе для теста перезапуска: базу удаляет сам тест
+    public static CoordinatorFactory Reusing(string databasePath) =>
+        new() { DatabasePath = databasePath, _ownsDatabase = false };
+
+    // Сколько фейковых агентов в группе (#78); по умолчанию один, как до #78
+    public int AgentCount { get; init; } = 1;
+
+    private IReadOnlyList<FakeAgentRunner>? _agents;
+
+    public IReadOnlyList<FakeAgentRunner> Agents =>
+        _agents ??= Enumerable.Range(0, AgentCount).Select(_ => new FakeAgentRunner()).ToList();
+
+    // Первый агент группы; тестам с одним агентом - единственный
+    public FakeAgentRunner Agent => Agents[0];
+
+    // Адрес фейкового агента с номером number (с единицы): так он виден в ошибках прогона
+    public static string AgentAddress(int number) => $"http://fake-agent-{number}:50051";
+
+    // Дополнительные настройки хоста, например Agent:Addresses:0
+    public Dictionary<string, string> Settings { get; init; } = [];
 
     public FakeAnalyzer Analyzer { get; } = new();
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    public WatchedTimeProvider Clock { get; } = new();
+
+    // Повторы при RESOURCE_EXHAUSTED: число как по умолчанию, пауза нулевая, чтобы тесты не ждали
+    public int BusyRetryCount { get; init; } = 3;
+
+    public double BusyRetryDelaySeconds { get; init; }
+
+    // Своя база на каждый хост, чтобы тесты не видели чужие прогоны
+    public string DatabasePath { get; private init; } = TestData.NewDatabasePath();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Storage:Path", DatabasePath);
+        foreach (var (key, value) in Settings)
+            builder.UseSetting(key, value);
         builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IAgentRunner>(Agent);
+            services.AddSingleton(new AgentGroup(
+                Agents.Select((agent, i) => new AgentEndpoint(i + 1, AgentAddress(i + 1), agent))));
             services.AddSingleton<IAnalyzer>(Analyzer);
+            services.AddSingleton<TimeProvider>(Clock);
+            // PostConfigure - после привязки appsettings.json, поэтому значения теста побеждают
+            services.PostConfigure<AgentOptions>(options =>
+            {
+                options.BusyRetryCount = BusyRetryCount;
+                options.BusyRetryDelaySeconds = BusyRetryDelaySeconds;
+            });
         });
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (_ownsDatabase)
+            TestData.DeleteDatabase(DatabasePath);
+    }
 }
 
 // Анализатор, ответ которого задаёт тест. По умолчанию: отказа нет, нижняя оценка — последняя ступень
@@ -41,14 +92,40 @@ public sealed class FakeAnalyzer : IAnalyzer
     public Func<IReadOnlyList<StepResultDto>, Task<LimitResult>> Respond { get; set; } =
         steps => Task.FromResult(new LimitResult(false, steps[^1].TargetRps, null, []));
 
-    public Task<LimitResult> FindLimitAsync(IReadOnlyList<StepResultDto> steps, CancellationToken cancellationToken)
+    public Task<LimitResult> FindLimitAsync(
+        IReadOnlyList<StepResultDto> steps, CancellationToken cancellationToken,
+        IReadOnlyList<TelemetrySample>? snapshots = null)
     {
         _calls.Enqueue(steps);
         return Respond(steps);
     }
 }
 
+// Системные часы, которые сообщают о каждом новом таймере: по ним тест видит,
+// что координатор начал паузу перед повтором Run
+public sealed class WatchedTimeProvider : TimeProvider
+{
+    private readonly Channel<TimeSpan> _timers = Channel.CreateUnbounded<TimeSpan>();
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        _timers.Writer.TryWrite(dueTime);
+        return base.CreateTimer(callback, state, dueTime, period);
+    }
+
+    // Ждёт таймер с заданной задержкой, таймеры с другой задержкой пропускает
+    public async Task WaitForTimerAsync(TimeSpan dueTime)
+    {
+        using var timeout = new CancellationTokenSource(FakeAgentRunner.Timeout);
+        while (await _timers.Reader.ReadAsync(timeout.Token) != dueTime)
+        {
+        }
+    }
+}
+
 // Агент, которым управляет тест: ступени, завершение и ошибки отправляются вручную.
+// Каждый вызов Run читает события по порядку, поэтому ошибки для нескольких
+// вызовов подряд можно отправить заранее.
 // Stop ведёт себя как настоящий агент: поток Run завершается с CANCELLED
 public sealed class FakeAgentRunner : IAgentRunner
 {
@@ -57,9 +134,21 @@ public sealed class FakeAgentRunner : IAgentRunner
     private static readonly object Done = new();
     private readonly Channel<object> _events = Channel.CreateUnbounded<object>();
     private readonly Channel<Guid> _started = Channel.CreateUnbounded<Guid>();
+    private readonly ConcurrentQueue<Guid> _runCalls = new();
+    private readonly ConcurrentQueue<Scenario> _scenarios = new();
     private readonly ConcurrentQueue<Guid> _stopCalls = new();
 
+    // id прогонов из всех вызовов Run, по порядку, повтор вызова даёт ещё одну запись
+    public IReadOnlyCollection<Guid> RunCalls => _runCalls;
+
     public IReadOnlyCollection<Guid> StopCalls => _stopCalls;
+
+    // Сценарии из всех вызовов Run, по порядку: по ним видна доля нагрузки агента
+    public IReadOnlyCollection<Scenario> Scenarios => _scenarios;
+
+    // false - агент занят чужим прогоном: Stop отвечает was_running=false и не трогает
+    // поток Run, тот завершается тем, что отправит тест
+    public bool StopFindsRun { get; set; } = true;
 
     public void SendStep(StepResultDto step) => _events.Writer.TryWrite(step);
 
@@ -77,6 +166,8 @@ public sealed class FakeAgentRunner : IAgentRunner
         Scenario scenario,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        _runCalls.Enqueue(runId);
+        _scenarios.Enqueue(scenario);
         _started.Writer.TryWrite(runId);
         while (true)
         {
@@ -93,6 +184,8 @@ public sealed class FakeAgentRunner : IAgentRunner
     public Task<bool> StopAsync(Guid runId, CancellationToken cancellationToken)
     {
         _stopCalls.Enqueue(runId);
+        if (!StopFindsRun)
+            return Task.FromResult(false);
         Fail(StatusCode.Cancelled, "остановлен");
         return Task.FromResult(true);
     }
@@ -100,6 +193,17 @@ public sealed class FakeAgentRunner : IAgentRunner
 
 public static class TestData
 {
+    public static string NewDatabasePath() =>
+        Path.Combine(Path.GetTempPath(), "bendmark-tests", $"{Guid.NewGuid()}.db");
+
+    public static void DeleteDatabase(string path)
+    {
+        // Пул держит файл открытым
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
+            File.Delete(path + suffix);
+    }
+
     public static string Read(string kind, string name) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", kind, name));
 

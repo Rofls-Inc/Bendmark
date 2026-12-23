@@ -48,12 +48,7 @@ def _parse_step(raw: object, position: int) -> Step:
     if not isinstance(raw, dict):
         raise ValueError(f"{where}: ожидался объект")
     # Legacy result files omit this field; new agents must export it explicitly.
-    if "skipped_count" in raw:
-        skipped = _number(raw, where, "skipped_count", integer=True)
-        if skipped > 0:
-            raise ValueError(
-                f"{where}: агент пропустил {skipped} запросов; эти измерения не определяют предел сервиса"
-            )
+    skipped = _number(raw, where, "skipped_count", integer=True) if "skipped_count" in raw else 0
     step = Step(
         index=_number(raw, where, "index", integer=True),
         target_rps=_number(raw, where, "target_rps"),
@@ -62,9 +57,15 @@ def _parse_step(raw: object, position: int) -> Step:
         request_count=_number(raw, where, "request_count", integer=True),
         error_count=_number(raw, where, "errors", "count", integer=True),
     )
+    if excessive_skips(step.request_count, skipped):
+        raise ValueError(f"{where}: агент пропустил {skipped} запросов; превышен допуск 0,1%")
     if step.error_count > step.request_count:
         raise ValueError(f"{where}: errors.count больше request_count")
     return step
+
+
+def excessive_skips(completed: int, skipped: int) -> bool:
+    return skipped * 1000 > completed + skipped
 
 
 def _number(raw: dict, where: str, *path: str, integer: bool = False) -> float:

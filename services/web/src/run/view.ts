@@ -6,7 +6,7 @@ export const P99_THRESHOLD_MS = 500
 export interface ChartPoint {
   target: number
   throughput: number
-  // null, если на ступени не было измерений: на логарифмической оси ноль не нарисовать
+  // null, если на ступени не было измерений: ноль выглядел бы как мгновенный ответ
   p99: number | null
 }
 
@@ -27,37 +27,48 @@ export interface Axis {
 
 // Ось нагрузки от нуля до круглого значения с запасом над максимумом
 export function rpsAxis(points: ChartPoint[]): Axis {
-  const max = Math.max(1, ...points.map((p) => Math.max(p.target, p.throughput)))
+  return linearAxis(Math.max(1, ...points.map((p) => Math.max(p.target, p.throughput))))
+}
+
+// Ось p99 от нуля, линейная: равные деления — равные миллисекунды. Порог всегда попадает на ось.
+export function p99Axis(points: ChartPoint[], threshold = P99_THRESHOLD_MS, { fullRange = false } = {}): Axis {
+  return latencyMax(points.map((p) => p.p99), threshold, fullRange ? Infinity : undefined)
+}
+
+// То же для всех трёх перцентилей сразу
+export function latencyAxis(points: LatencyPoint[], threshold = P99_THRESHOLD_MS, fullRange = false): Axis {
+  return latencyMax(points.flatMap((p) => [p.p50, p.p90, p.p99]), threshold, fullRange ? Infinity : undefined)
+}
+
+// Перед округлением ограничиваем максимум четырьмя порогами. Тогда верх оси не
+// уменьшается при росте задержки. Всё выше округлённого верха рисуется у края.
+const LATENCY_CAP_FACTOR = 4
+
+function latencyMax(raw: (number | null)[], threshold: number, cap = threshold * LATENCY_CAP_FACTOR): Axis {
+  const max = Math.max(threshold, ...raw.filter((v): v is number => v !== null))
+  return linearAxis(Math.min(max, cap))
+}
+
+// Значение в пределах оси: выше верхнего края — на краю. null остаётся null
+export function clampToAxis(value: number | null, axis: Axis): number | null {
+  return value === null ? null : Math.min(value, axis.domain[1])
+}
+
+// Значение вышло за ось и нарисовано у края
+export function isAboveAxis(value: number | null, axis: Axis): boolean {
+  return value !== null && value > axis.domain[1]
+}
+
+function linearAxis(max: number): Axis {
   const step = niceStep(max / 4)
   const top = Math.ceil((max * 1.05) / step) * step
   return { domain: [0, top], ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step) }
 }
 
-// Логарифмическая ось p99 по декадам с делениями 1-2-5. Порог всегда попадает на ось.
-export function p99Axis(points: ChartPoint[], threshold = P99_THRESHOLD_MS): Axis {
-  return logAxis(points.map((p) => p.p99), threshold)
-}
-
-// То же для всех трёх перцентилей сразу
-export function latencyAxis(points: LatencyPoint[], threshold = P99_THRESHOLD_MS): Axis {
-  return logAxis(points.flatMap((p) => [p.p50, p.p90, p.p99]), threshold)
-}
-
-function logAxis(raw: (number | null)[], threshold: number): Axis {
-  const values = raw.filter((v): v is number => v !== null)
-  const lo = 10 ** Math.floor(Math.log10(Math.min(threshold, ...values)))
-  const hi = 10 ** Math.ceil(Math.log10(Math.max(threshold, ...values) * 1.05))
-  const ticks: number[] = []
-  for (let decade = lo; decade < hi; decade *= 10)
-    ticks.push(decade, decade * 2, decade * 5)
-  ticks.push(hi)
-  return { domain: [lo, hi], ticks }
-}
-
 function niceStep(raw: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(raw))
   const normalized = raw / magnitude
-  const nice = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10
+  const nice = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10
   return nice * magnitude
 }
 
@@ -75,17 +86,18 @@ export function hasVerdicts(analysis: Analysis | null): analysis is Analysis {
 }
 
 // Как подписать ступень в отчёте: «норма», «предел» (последняя без отказа), «отказ»,
-// после отказа, «не анализ.» — ступени, которые не ушли анализатору (после пропусков или остановки)
+// после отказа, «не анализ.» — с первой ступени с пропусками
 export function stepVerdict(step: StepResult, analysis: Analysis | null): StepVerdict | null {
   if (!hasVerdicts(analysis))
     return null
   const failed = analysis.failed_step_index
+  // Ступени за границей анализа могли идти после отказа, но их нужно явно отметить.
+  if (step.index > analysis.analyzed_steps)
+    return 'not-analyzed'
   if (failed !== null && step.index > failed)
     return 'after'
   if (failed !== null && step.index === failed)
     return 'failed'
-  if (step.index > analysis.analyzed_steps)
-    return 'not-analyzed'
   if (analysis.status === 'found' && failed !== null && step.index === failed - 1)
     return 'limit'
   return 'ok'
@@ -112,8 +124,9 @@ export function headline(run: Run): Headline {
     case 'pending':
       return { value: null, kind: 'pending', caption: analysis.message }
     case 'found':
+      // Отказ на первой ступени: предел известен сверху — он ниже её нагрузки
       return analysis.limit_rps === null
-        ? { value: null, kind: 'below-first', caption: analysis.message }
+        ? { value: failedTarget(run, analysis.failed_step_index), kind: 'below-first', caption: analysis.message }
         : { value: analysis.limit_rps, kind: 'limit', caption: analysis.message }
     case 'not_found':
       return { value: analysis.limit_rps, kind: 'lower-bound', caption: analysis.message }
@@ -121,6 +134,10 @@ export function headline(run: Run): Headline {
     case 'error':
       return { value: null, kind: 'none', caption: analysis.message }
   }
+}
+
+function failedTarget(run: Run, index: number | null): number | null {
+  return run.steps.find((s) => s.index === index)?.target_rps ?? null
 }
 
 // Номер ступени, которая идёт сейчас: следующая после последней пришедшей
@@ -140,13 +157,20 @@ export function formatDuration(seconds: number): string {
   return rest === 0 ? `${minutes} мин` : `${minutes} мин ${rest} с`
 }
 
+const runDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'medium' })
+
+export function formatRunDate(createdAt: string): string {
+  const date = new Date(createdAt)
+  return Number.isNaN(date.getTime()) ? 'Дата неизвестна' : runDate.format(date)
+}
+
 export function formatNumber(value: number, digits = 0): string {
   return value.toLocaleString('ru-RU', { maximumFractionDigits: digits })
 }
 
 export interface LatencyPoint {
   target: number
-  // null, если на ступени не было измерений: на логарифмической оси ноль не нарисовать
+  // null, если на ступени не было измерений: ноль выглядел бы как мгновенный ответ
   p50: number | null
   p90: number | null
   p99: number | null
@@ -164,9 +188,14 @@ export function toLatencyPoints(steps: StepResult[]): LatencyPoint[] {
     }))
 }
 
-// Номер первой ступени, где агент пропускал запросы. Анализатор берёт только ступени до неё.
+// Допуск совпадает с AnalysisPlan и Python-анализатором.
+export function hasExcessiveSkips(s: StepResult): boolean {
+  return (s.skipped_count ?? 0) * 1000 > s.request_count + (s.skipped_count ?? 0)
+}
+
+// Первая ступень с существенными пропусками.
 export function firstSkippedStep(steps: StepResult[]): number | null {
-  const skipped = steps.filter((s) => s.skipped_count > 0).map((s) => s.index)
+  const skipped = steps.filter((s) => hasExcessiveSkips(s)).map((s) => s.index)
   return skipped.length > 0 ? Math.min(...skipped) : null
 }
 

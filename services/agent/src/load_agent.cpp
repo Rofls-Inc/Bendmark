@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <limits>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -26,24 +27,20 @@ double percentile_ms(const std::vector<long>& sorted_us, int p_permille) {
     return sorted_us[idx] / 1000.0;
 }
 
-StepResult compute_step_result(int index, const StepConfig& step, const RunResult& run) {
+StepResult compute_step_result(int index, const StepConfig& step, RunResult run) {
     StepResult s;
     s.index = index;
     s.target_rps = step.target_rps;
     s.duration_seconds = step.duration_seconds;
     s.skipped_count = run.skipped;
+    s.successful_completed_in_step = run.successful_completed_in_step;
+    s.load_started_unix_us = run.load_started_unix_us;
+    s.load_ended_unix_us = run.load_ended_unix_us;
+    s.samples = std::move(run.samples);
 
-    std::vector<long> latencies;
-    latencies.reserve(run.requests.size());
-
-    for (const auto& r : run.requests) {
-        latencies.push_back(r.latency_us);
-        if (!r.success) {
-            ++s.error_count;
-        }
-    }
-
+    auto& latencies = run.latencies_us;
     s.request_count = static_cast<long long>(latencies.size());
+    s.error_count = run.error_count;
 
     s.throughput_rps = step.duration_seconds > 0
         ? static_cast<double>(s.request_count) / step.duration_seconds
@@ -55,10 +52,16 @@ StepResult compute_step_result(int index, const StepConfig& step, const RunResul
     }
 
     if (!latencies.empty()) {
-        std::sort(latencies.begin(), latencies.end());
-        s.latency_p50_ms = percentile_ms(latencies, 500);
-        s.latency_p90_ms = percentile_ms(latencies, 900);
-        s.latency_p99_ms = percentile_ms(latencies, 990);
+        // Exact nearest-rank percentiles without sorting the entire step.
+        const auto select = [&](int p) {
+            const auto idx = (static_cast<size_t>(p) * latencies.size() + 999) / 1000 - 1;
+            auto nth = latencies.begin() + idx;
+            std::nth_element(latencies.begin(), nth, latencies.end());
+            return *nth / 1000.0;
+        };
+        s.latency_p50_ms = select(500);
+        s.latency_p90_ms = select(900);
+        s.latency_p99_ms = select(990);
     }
 
     return s;
@@ -118,7 +121,95 @@ void write_json_string(std::ostream& os, const std::string& s) {
     os << '"';
 }
 
-RunResult run_one_step(const std::string& url,
+RunResult run_async_step(const StepConfig& step, int concurrency,
+                         AsyncSender& transport, std::atomic<bool>& stop,
+                         const CancelCheck& external_cancel, LiveMetrics* live) {
+    using namespace std::chrono;
+    RunResult out;
+    constexpr std::size_t slots = 128;
+    std::vector<RequestSample> samples(slots, RequestSample{-1, 0, 0, 0, false});
+    const auto start = SendClock::now();
+    const auto requested_duration = std::chrono::duration<double>(step.duration_seconds);
+    if (requested_duration >= std::chrono::duration<double>(SendClock::time_point::max() - start))
+        throw std::runtime_error("step duration exceeds clock range");
+    const auto duration = duration_cast<SendClock::duration>(requested_duration);
+    const double tick_count = std::ceil(step.duration_seconds * step.target_rps);
+    if (!std::isfinite(tick_count) || tick_count >= static_cast<double>(std::numeric_limits<long long>::max()))
+        throw std::runtime_error("step has too many planned requests");
+    const auto total = static_cast<long long>(tick_count);
+    const auto end = start + duration;
+    out.load_started_unix_us = duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
+    const auto offset = [&](SendClock::time_point t) {
+        return duration_cast<microseconds>(t - start).count();
+    };
+    const auto record = [&](CompletedAttempt attempt) {
+        const auto& result = attempt.outcome;
+        if (result.success && attempt.finished <= end) ++out.successful_completed_in_step;
+        const auto latency = offset(attempt.finished) - offset(attempt.scheduled);
+        const auto slot = std::min<std::size_t>(slots - 1,
+            std::chrono::duration<double>(attempt.scheduled - start).count() / step.duration_seconds * slots);
+        auto& sample = samples[slot];
+        if (sample.scheduled_us < 0 || latency > sample.finished_us - sample.scheduled_us) {
+            sample = {offset(attempt.scheduled), offset(attempt.started), offset(attempt.finished),
+                      result.http_code, result.timed_out};
+        }
+        out.latencies_us.push_back(static_cast<long>(latency));
+        if (!result.success) ++out.error_count;
+        if (live) { live->completed.store(out.latencies_us.size()); live->errors.store(out.error_count); }
+    };
+    const auto scheduled_at = [&](long long tick) {
+        return start + duration_cast<SendClock::duration>(std::chrono::duration<double>(tick / step.target_rps));
+    };
+    long long next = 0;
+    // The timer is independent of responses. Only admitted ticks occupy a slot.
+    // An overloaded generator skips ticks rather than creating an unbounded queue.
+    while (true) {
+        if (stop.load() || (external_cancel && external_cancel())) {
+            stop.store(true);
+            break;
+        }
+        transport.advance(record);
+        if (live) live->active.store(transport.active());
+        auto now = SendClock::now();
+        if (now >= end) {
+            out.skipped += total - next;
+            next = total;
+            if (live) live->skipped.store(out.skipped);
+            if (transport.active() == 0) break;
+        } else if (next < total && scheduled_at(next) <= now) {
+            const double elapsed = std::chrono::duration<double>(now - start).count();
+            // Count overdue ticks in bulk; do not loop through skipped requests.
+            const auto due = static_cast<long long>(std::min(tick_count,
+                std::floor(elapsed * step.target_rps) + 1.0));
+            const auto until = std::min(total, std::max(next + 1, due));
+            while (next < until && transport.active() < static_cast<std::size_t>(concurrency)) {
+                if (stop.load() || SendClock::now() >= end) break;
+                transport.submit(scheduled_at(next++));
+            }
+            out.skipped += until - next;
+            next = until;
+            if (live) { live->active.store(transport.active()); live->skipped.store(out.skipped); }
+            // Start the newly added transfers without an artificial polling delay.
+            continue;
+        }
+        // Bounded wait also makes Stop/deadline responsive at very low rates
+        // and while draining transfers after the last scheduled tick.
+        const auto wake = next < total ? std::min(scheduled_at(next), end) :
+            (now < end ? end : now + milliseconds(20));
+        const auto delay = std::min(wake - now, duration_cast<SendClock::duration>(milliseconds(20)));
+        if (delay > SendClock::duration::zero()) {
+            if (transport.active() == 0) std::this_thread::sleep_for(delay);
+            else transport.wait(static_cast<int>(ceil<milliseconds>(delay).count()));
+        }
+    }
+    if (external_cancel && external_cancel()) stop.store(true);
+    out.load_ended_unix_us = out.load_started_unix_us + offset(std::min(SendClock::now(), end));
+    for (const auto& sample : samples)
+        if (sample.scheduled_us >= 0) out.samples.push_back(sample);
+    return out;
+}
+
+RunResult run_one_step(const HttpRequest& request,
                        const StepConfig& step,
                        const ScenarioConfig& opt,
                        std::shared_ptr<Sender> sender,
@@ -133,13 +224,20 @@ RunResult run_one_step(const std::string& url,
     std::vector<std::thread> workers;
     int outstanding = 0;
     bool stopping = false;
+    std::chrono::steady_clock::time_point start_time, end_time;
+    // Keep the longest request in each equal interval of planned send times.
+    constexpr std::size_t slots = 128;
+    std::vector<RequestSample> samples(slots, RequestSample{-1, 0, 0, 0, false});
+    const auto offset = [&](auto t) {
+        return std::chrono::duration_cast<std::chrono::microseconds>(t - start_time).count();
+    };
 
     const int concurrency = compute_workers(step, opt);
 
     try {
         workers.reserve(static_cast<size_t>(concurrency));
         for (int i = 0; i < concurrency; ++i) {
-            workers.emplace_back([&, url, timeout = opt.timeout_ms, sender] {
+            workers.emplace_back([&, timeout = opt.timeout_ms, sender] {
                 while (true) {
                     std::chrono::steady_clock::time_point scheduled_at;
                     {
@@ -150,19 +248,29 @@ RunResult run_one_step(const std::string& url,
                         ready.pop_front();
                     }
 
-                    SendOutcome outcome = sender->send(url, timeout, stop);
+                    const auto started = std::chrono::steady_clock::now();
+                    SendOutcome outcome = sender->send(request, timeout, stop);
                     auto end = std::chrono::steady_clock::now();
 
-                    RequestResult r;
-                    r.success = outcome.success;
-                    r.http_code = outcome.http_code;
-                    r.error = std::move(outcome.error);
-                    r.latency_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                    const auto latency_us = std::chrono::duration_cast<std::chrono::microseconds>(
                         end - scheduled_at).count();
 
                     {
                         std::lock_guard<std::mutex> lk(results_mtx);
-                        out.requests.push_back(std::move(r));
+                        if (outcome.success && end <= end_time) {
+                            ++out.successful_completed_in_step;
+                        }
+                        const auto slot = std::min<std::size_t>(slots - 1,
+                            std::chrono::duration<double>(scheduled_at - start_time).count()
+                                / step.duration_seconds * slots);
+                        auto& sample = samples[slot];
+                        if (sample.scheduled_us < 0 ||
+                            offset(end) - offset(scheduled_at) > sample.finished_us - sample.scheduled_us) {
+                            sample = {offset(scheduled_at), offset(started), offset(end),
+                                      outcome.http_code, outcome.timed_out};
+                        }
+                        out.latencies_us.push_back(latency_us);
+                        if (!outcome.success) ++out.error_count;
                     }
                     {
                         std::lock_guard<std::mutex> lk(work_mtx);
@@ -186,10 +294,13 @@ RunResult run_one_step(const std::string& url,
     }
 
     const auto interval = std::chrono::duration<double>(1.0 / step.target_rps);
-    const auto start_time = std::chrono::steady_clock::now();
+    start_time = std::chrono::steady_clock::now();
+    const auto utc_start = std::chrono::system_clock::now();
+    out.load_started_unix_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        utc_start.time_since_epoch()).count();
     const auto duration = std::chrono::duration<double>(step.duration_seconds);
-    const auto end_time = start_time +
-        std::chrono::duration_cast<std::chrono::steady_clock::duration>(duration);
+    // Workers read this only after taking a tick queued under work_mtx.
+    end_time = start_time + std::chrono::duration_cast<std::chrono::steady_clock::duration>(duration);
     auto next_tick = start_time;
 
     while (next_tick < end_time) {
@@ -217,12 +328,18 @@ RunResult run_one_step(const std::string& url,
         next_tick += std::chrono::duration_cast<std::chrono::steady_clock::duration>(interval);
     }
 
+    const auto scheduling_end = std::min(std::chrono::steady_clock::now(), end_time);
+    out.load_ended_unix_us = out.load_started_unix_us +
+        std::chrono::duration_cast<std::chrono::microseconds>(scheduling_end - start_time).count();
+
     {
         std::lock_guard<std::mutex> lk(work_mtx);
         stopping = true;
     }
     work_cv.notify_all();
     for (auto& w : workers) w.join();
+    for (const auto& sample : samples)
+        if (sample.scheduled_us >= 0) out.samples.push_back(sample);
 
     return out;
 }
@@ -245,20 +362,25 @@ int compute_workers(const StepConfig& step, const ScenarioConfig& opt) {
     return static_cast<int>(need);
 }
 
-std::optional<StepResult> run_step(const std::string& url,
+std::optional<StepResult> run_step(const HttpRequest& request,
                                    const StepConfig& step,
                                    int index,
                                    const ScenarioConfig& opt,
                                    std::shared_ptr<Sender> sender,
                                    std::atomic<bool>& stop,
                                    const CancelCheck& external_cancel) {
-    RunResult run = run_one_step(url, step, opt, sender, stop, external_cancel);
+    const int concurrency = compute_workers(step, opt);
+    if (opt.live) opt.live->begin(index, concurrency);
+    auto transport = sender->make_async(request, opt.timeout_ms, concurrency, stop);
+    RunResult run = transport
+        ? run_async_step(step, concurrency, *transport, stop, external_cancel, opt.live)
+        : run_one_step(request, step, opt, sender, stop, external_cancel);
 
     if (stop.load()) {
         return std::nullopt;
     }
 
-    return compute_step_result(index, step, run);
+    return compute_step_result(index, step, std::move(run));
 }
 
 std::vector<StepResult> run_scenario(const ScenarioConfig& sc,
@@ -269,15 +391,30 @@ std::vector<StepResult> run_scenario(const ScenarioConfig& sc,
     std::vector<StepResult> results;
     results.reserve(sc.steps.size());
 
+    if (sc.steps.empty() || stop.load()) return results;
+    int max_slots = 1;
+    for (const auto& step : sc.steps) max_slots = std::max(max_slots, compute_workers(step, sc));
+    // Keep the connection cache warm across steps of the same scenario. Each
+    // scenario owns its own multi handle; the scheduler still applies the per-step cap.
+    auto transport = sender->make_async(sc.request, sc.timeout_ms, max_slots, stop);
     for (size_t i = 0; i < sc.steps.size(); ++i) {
         if (stop.load()) break;
-
-        auto r = run_step(sc.url, sc.steps[i], static_cast<int>(i + 1),
-                          sc, sender, stop, external_cancel);
+        const auto& step = sc.steps[i];
+        std::optional<StepResult> r;
+        if (transport) {
+            const int slots = compute_workers(step, sc);
+            if (sc.live) sc.live->begin(static_cast<unsigned>(i + 1), slots);
+            auto run = run_async_step(step, slots, *transport, stop, external_cancel, sc.live);
+            if (stop.load()) break;
+            r = compute_step_result(static_cast<int>(i + 1), step, std::move(run));
+        } else {
+            auto run = run_one_step(sc.request, step, sc, sender, stop, external_cancel);
+            if (stop.load()) break;
+            r = compute_step_result(static_cast<int>(i + 1), step, std::move(run));
+        }
         if (!r) break;
-
         if (on_step) on_step(*r);
-        results.push_back(*r);
+        results.push_back(std::move(*r));
     }
 
     return results;
@@ -328,7 +465,17 @@ bool write_result_json(const std::string& path, const ScenarioResult& result) {
              << "\"count\": " << s.error_count
              << ", \"rate_percent\": "; write_double(*out, s.error_rate_percent, 1);
         *out << " },\n";
-        *out << "      \"skipped_count\": " << s.skipped_count << "\n";
+        *out << "      \"skipped_count\": " << s.skipped_count << ",\n";
+        *out << "      \"successful_completed_in_step\": "
+             << s.successful_completed_in_step << ",\n";
+        *out << "      \"successful_rps_in_step\": ";
+        write_double_exact(*out, s.duration_seconds > 0
+            ? s.successful_completed_in_step / s.duration_seconds : 0.0);
+        if (s.load_ended_unix_us > s.load_started_unix_us) {
+            *out << ",\n      \"load_started_unix_us\": " << s.load_started_unix_us;
+            *out << ",\n      \"load_ended_unix_us\": " << s.load_ended_unix_us;
+        }
+        *out << "\n";
         *out << "    }";
         if (i + 1 < result.steps.size()) *out << ",";
         *out << "\n";

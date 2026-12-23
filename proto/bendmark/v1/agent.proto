@@ -17,6 +17,9 @@ service AgentService {
   // Stop the identified run and wait until its load has stopped.
   // The stopped Run stream finishes with CANCELLED; Stop itself returns OK.
   rpc Stop(StopRequest) returns (StopResponse);
+
+  // Read-only live generator telemetry, independent of Run.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
 }
 
 message RunRequest {
@@ -41,4 +44,18 @@ message StopResponse {
   // False if it was already finished/stopped or the ID is not active on this agent.
   // This makes retrying Stop safe and handles a race with normal completion.
   bool was_running = 1;
+}
+
+message GetStatusRequest {}
+message GetStatusResponse {
+  bool running = 1;
+  string run_id = 2;
+  uint32 step_index = 3;
+  uint32 active_slots = 4;
+  uint32 slot_limit = 5;
+  uint64 completed = 6;
+  uint64 skipped = 7;
+  uint64 errors = 8;
+  optional double cpu_seconds = 9;
+  optional uint64 rss_bytes = 10;
 }

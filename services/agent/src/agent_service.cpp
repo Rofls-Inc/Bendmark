@@ -1,7 +1,11 @@
 #include "agent_service.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <fstream>
+#include <sys/resource.h>
+#include <unistd.h>
 
 namespace {
 
@@ -21,8 +25,17 @@ bool is_uuid(const std::string& s) {
     return true;
 }
 
-bool is_http_url(const std::string& s) {
-    return s.rfind("http://", 0) == 0 || s.rfind("https://", 0) == 0;
+HttpRequest to_request(const bendmark::v1::Target& target) {
+    HttpRequest request;
+    request.url = target.url();
+    request.method = target.method();
+    request.body = target.body();
+    for (const auto& [name, value] : target.headers()) {
+        request.headers.emplace_back(name, value);
+    }
+    // Порядок map в protobuf не определён; сортируем, чтобы запрос был одинаковым от прогона к прогону
+    std::sort(request.headers.begin(), request.headers.end());
+    return request;
 }
 
 } // namespace
@@ -40,6 +53,7 @@ AgentCore::RunOutcome AgentCore::run(const std::string& run_id,
         if (running_) {
             return {RunOutcome::Status::Busy, "agent is busy"};
         }
+        live_.begin(0, 0);
         running_ = true;
         active_run_id_ = run_id;
         cancel = std::make_shared<std::atomic<bool>>(false);
@@ -50,6 +64,7 @@ AgentCore::RunOutcome AgentCore::run(const std::string& run_id,
         {
             std::lock_guard<std::mutex> lk(mu_);
             if (active_run_id_ != run_id) return;
+            live_.begin(0, 0);
             running_ = false;
             active_run_id_.clear();
             cancel_.reset();
@@ -64,6 +79,7 @@ AgentCore::RunOutcome AgentCore::run(const std::string& run_id,
         config.timeout_ms = options_.timeout_ms;
         config.max_concurrency = options_.max_concurrency;
         config.concurrency_override = options_.concurrency_override;
+        config.live = &live_;
 
         auto results = run_scenario(config, sender, *cancel,
                                     on_step, is_client_cancelled);
@@ -104,14 +120,12 @@ grpc::Status AgentServiceImpl::Run(grpc::ServerContext* ctx,
     if (sc.name().empty()) {
         return {grpc::StatusCode::INVALID_ARGUMENT, "scenario name is empty"};
     }
-    if (!is_http_url(sc.target().url())) {
-        return {grpc::StatusCode::INVALID_ARGUMENT, "target.url must be http/https"};
+    HttpRequest request = to_request(sc.target());
+    if (auto error = validate_request(request); !error.empty()) {
+        return {grpc::StatusCode::INVALID_ARGUMENT, error};
     }
     if (sc.steps_size() == 0) {
         return {grpc::StatusCode::INVALID_ARGUMENT, "steps must not be empty"};
-    }
-    if (sc.target().method() != "GET") {
-        return {grpc::StatusCode::INVALID_ARGUMENT, "only GET is supported"};
     }
     for (const auto& s : sc.steps()) {
         if (!std::isfinite(s.target_rps()) || s.target_rps() <= 0) {
@@ -123,7 +137,7 @@ grpc::Status AgentServiceImpl::Run(grpc::ServerContext* ctx,
     }
 
     ScenarioConfig config;
-    config.url = sc.target().url();
+    config.request = std::move(request);
     for (const auto& s : sc.steps()) {
         config.steps.push_back({s.target_rps(), s.duration_seconds()});
     }
@@ -145,7 +159,22 @@ grpc::Status AgentServiceImpl::Run(grpc::ServerContext* ctx,
         out->mutable_errors()->set_count(static_cast<uint64_t>(sr.error_count));
         out->mutable_errors()->set_rate_percent(sr.error_rate_percent);
         out->set_skipped_count(static_cast<uint64_t>(sr.skipped_count));
+        out->set_successful_completed_in_step(
+            static_cast<uint64_t>(sr.successful_completed_in_step));
 
+        if (sr.load_ended_unix_us > sr.load_started_unix_us) {
+            out->set_load_started_unix_us(sr.load_started_unix_us);
+            out->set_load_ended_unix_us(sr.load_ended_unix_us);
+        }
+
+        for (const auto& sample : sr.samples) {
+            auto* trace = out->add_request_samples();
+            trace->set_scheduled_us(sample.scheduled_us);
+            trace->set_started_us(sample.started_us);
+            trace->set_finished_us(sample.finished_us);
+            trace->set_http_code(sample.http_code);
+            trace->set_timed_out(sample.timed_out);
+        }
         writer->Write(resp);
     };
 
@@ -174,5 +203,36 @@ grpc::Status AgentServiceImpl::Stop(grpc::ServerContext*,
 
     bool was = core_->stop(req->run_id());
     resp->set_was_running(was);
+    return grpc::Status::OK;
+}
+
+void AgentCore::status(bendmark::v1::GetStatusResponse& response) {
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        response.set_running(running_);
+        response.set_run_id(active_run_id_);
+        response.set_step_index(live_.step.load());
+        response.set_active_slots(live_.active.load());
+        response.set_slot_limit(live_.limit.load());
+        response.set_completed(live_.completed.load());
+        response.set_skipped(live_.skipped.load());
+        response.set_errors(live_.errors.load());
+    }
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        response.set_cpu_seconds(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec +
+            (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000000.0);
+    }
+#ifdef __linux__
+    std::ifstream statm("/proc/self/statm");
+    unsigned long long size = 0, resident = 0;
+    const long page = sysconf(_SC_PAGESIZE);
+    if (page > 0 && statm >> size >> resident) response.set_rss_bytes(resident * page);
+#endif
+}
+
+grpc::Status AgentServiceImpl::GetStatus(grpc::ServerContext*, const bendmark::v1::GetStatusRequest*,
+                                        bendmark::v1::GetStatusResponse* response) {
+    core_->status(*response);
     return grpc::Status::OK;
 }

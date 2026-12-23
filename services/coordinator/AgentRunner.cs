@@ -14,18 +14,48 @@ public interface IAgentRunner
 
     // true, если агент нашёл и остановил идущий прогон с этим id
     Task<bool> StopAsync(Guid runId, CancellationToken cancellationToken);
+    Task<AgentLiveStatus?> StatusAsync(CancellationToken token) => Task.FromResult<AgentLiveStatus?>(null);
 }
+
+public sealed record AgentLiveStatus(bool Running, string RunId, uint StepIndex, uint ActiveSlots, uint SlotLimit,
+    ulong Completed, ulong Skipped, ulong Errors, double? CpuSeconds, ulong? RssBytes);
 
 public sealed class AgentOptions
 {
     public const string SectionName = "Agent";
 
-    // Адрес gRPC-сервера агента (h2c)
+    // Адрес gRPC-сервера агента (h2c), если агент один
     public string Address { get; set; } = "http://agent:50051";
+
+    // Адреса нескольких агентов (#78). Если список не пуст, Address не используется
+    public List<string> Addresses { get; set; } = [];
+
+    // Адреса, на которых идёт прогон: Addresses или один Address
+    public IReadOnlyList<string> ResolveAddresses() => Addresses.Count > 0 ? Addresses : [Address];
+
+    // Один агент, указанный дважды, получил бы два Run одного прогона и ответил бы «занят».
+    // Адреса сравниваются как URL: http://agent:50051 и http://AGENT:50051/ - один агент
+    public bool HasDuplicateAddresses()
+    {
+        var uris = Addresses
+            .Select(address => Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri : null)
+            .OfType<Uri>()
+            .ToList();
+        return uris.Distinct().Count() != uris.Count;
+    }
 
     // Таймаут одного HTTP-запроса агента. Нужен, чтобы оценить срок вызова Run:
     // последние запросы ступени могут ждать ответа до этого таймаута
     public double RequestTimeoutSeconds { get; set; } = 5;
+
+    // Сколько раз повторить Run, если агент ответил RESOURCE_EXHAUSTED (занят другим прогоном).
+    // 0 - без повторов. Всего вызовов Run - до BusyRetryCount + 1
+    public int BusyRetryCount { get; set; } = 3;
+
+    // Пауза перед каждым повтором
+    public double BusyRetryDelaySeconds { get; set; } = 5;
+
+    public TimeSpan BusyRetryDelay => TimeSpan.FromSeconds(BusyRetryDelaySeconds);
 
     public static readonly TimeSpan RunDeadlineMargin = TimeSpan.FromSeconds(30);
 
@@ -76,17 +106,26 @@ public sealed class GrpcAgentRunner : IAgentRunner
         return response.WasRunning;
     }
 
+    public async Task<AgentLiveStatus?> StatusAsync(CancellationToken token)
+    {
+        var r = await _client.GetStatusAsync(new Proto.GetStatusRequest(),
+            deadline: DateTime.UtcNow.AddSeconds(2), cancellationToken: token);
+        return new(r.Running, r.RunId, r.StepIndex, r.ActiveSlots, r.SlotLimit,
+            r.Completed, r.Skipped, r.Errors, r.HasCpuSeconds ? r.CpuSeconds : null, r.HasRssBytes ? r.RssBytes : null);
+    }
+
     private static Proto.Scenario ToProto(Scenario scenario)
     {
-        var result = new Proto.Scenario
+        var target = new Proto.Target
         {
-            Name = scenario.Name ?? "",
-            Target = new Proto.Target
-            {
-                Url = scenario.Target?.Url ?? "",
-                Method = scenario.Target?.Method ?? "",
-            },
+            Url = scenario.Target?.Url ?? "",
+            Method = scenario.Target?.Method ?? "",
+            Body = scenario.Target?.Body ?? "",
         };
+        foreach (var (name, value) in scenario.Target?.Headers ?? [])
+            target.Headers[name] = value ?? "";
+
+        var result = new Proto.Scenario { Name = scenario.Name ?? "", Target = target };
         foreach (var step in scenario.Steps ?? [])
             result.Steps.Add(new Proto.Step { TargetRps = step.TargetRps, DurationSeconds = step.DurationSeconds });
         return result;
@@ -107,6 +146,14 @@ public sealed class GrpcAgentRunner : IAgentRunner
         if (!values.All(double.IsFinite))
             throw new AgentProtocolException($"Агент прислал нечисловые метрики в ступени {step.Index}");
 
+        var errors = step.Errors?.Count ?? 0;
+        ulong? successfulInStep = step.HasSuccessfulCompletedInStep ? step.SuccessfulCompletedInStep : null;
+        if (successfulInStep is { } count && (count > step.RequestCount || errors > step.RequestCount - count))
+            throw new AgentProtocolException($"Счётчик успешных ответов в окне превышает число успешных запросов в ступени {step.Index}");
+
+        var hasLoadWindow = step.HasLoadStartedUnixUs && step.HasLoadEndedUnixUs &&
+            step.LoadStartedUnixUs > 0 && step.LoadStartedUnixUs < step.LoadEndedUnixUs;
+
         return StepResultDto.Create(
             step.Index,
             step.TargetRps,
@@ -114,8 +161,18 @@ public sealed class GrpcAgentRunner : IAgentRunner
             step.RequestCount,
             step.ThroughputRps,
             new LatencyDto { P50 = latency?.P50 ?? 0, P90 = latency?.P90 ?? 0, P99 = latency?.P99 ?? 0 },
-            step.Errors?.Count ?? 0,
-            step.SkippedCount);
+            errors,
+            step.SkippedCount,
+            successfulInStep) with
+        {
+            LoadStartedUnixUs = hasLoadWindow ? step.LoadStartedUnixUs : null,
+            LoadEndedUnixUs = hasLoadWindow ? step.LoadEndedUnixUs : null,
+            RequestSamples = step.RequestSamples.Count == 0 ? null : step.RequestSamples
+                .Where(s => s.ScheduledUs >= 0 && s.StartedUs >= s.ScheduledUs && s.FinishedUs >= s.StartedUs)
+                .Take(128)
+                .Select(s => new RequestSampleDto(1, s.ScheduledUs, s.StartedUs, s.FinishedUs, s.HttpCode, s.TimedOut))
+                .ToArray(),
+        };
     }
 }
 

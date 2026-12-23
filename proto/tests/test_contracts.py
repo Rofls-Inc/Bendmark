@@ -37,13 +37,20 @@ class EchoAgent(agent_pb2_grpc.AgentServiceServicer):
     def Stop(self, request, context):
         return agent_pb2.StopResponse(was_running=False)
 
+    def GetStatus(self, request, context):
+        return agent_pb2.GetStatusResponse(running=True, step_index=2, active_slots=3, slot_limit=10, cpu_seconds=0)
+
 
 class EchoAnalyzer(analyzer_pb2_grpc.AnalyzerServiceServicer):
     def FindLimit(self, request, context):
         if not request.options.HasField("max_error_percent") or request.options.max_error_percent != 0:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Explicit zero threshold did not survive the RPC")
         return analyzer_pb2.FindLimitResponse(
-            limit=analyzer_pb2.Limit(found=True, failed_step_index=request.steps[0].index, reasons=["test"])
+            limit=analyzer_pb2.Limit(found=True, failed_step_index=request.steps[0].index, reasons=["test"]),
+            diagnosis=analyzer_pb2.Diagnosis(
+                status=analyzer_pb2.DIAGNOSIS_STATUS_TOO_FEW_STEPS,
+                explanation="test",
+            ),
         )
 
 
@@ -82,6 +89,15 @@ class ContractsTests(unittest.TestCase):
         self.assertTrue(all(response.step_result.skipped_count == 3 for response in responses))
         self.assertFalse(stub.Stop(agent_pb2.StopRequest(run_id=request.run_id), timeout=5).was_running)
 
+    def test_get_status_preserves_missing_and_explicit_zero(self):
+        stub = agent_pb2_grpc.AgentServiceStub(self.channel)
+        status = stub.GetStatus(agent_pb2.GetStatusRequest(), timeout=5)
+        self.assertTrue(status.running)
+        self.assertEqual(status.active_slots, 3)
+        self.assertTrue(status.HasField("cpu_seconds"))
+        self.assertEqual(status.cpu_seconds, 0)
+        self.assertFalse(status.HasField("rss_bytes"))
+
     def test_find_limit_rpc_preserves_optional_zero_and_one_based_index(self):
         stub = analyzer_pb2_grpc.AnalyzerServiceStub(self.channel)
         response = stub.FindLimit(analyzer_pb2.FindLimitRequest(
@@ -92,6 +108,49 @@ class ContractsTests(unittest.TestCase):
         self.assertEqual(response.limit.failed_step_index, 1)
         self.assertTrue(response.limit.HasField("failed_step_index"))
         self.assertFalse(response.limit.HasField("limit_rps"))
+
+    def test_find_limit_rpc_reports_missing_diagnosis_explicitly(self):
+        stub = analyzer_pb2_grpc.AnalyzerServiceStub(self.channel)
+        response = stub.FindLimit(analyzer_pb2.FindLimitRequest(
+            steps=[measured_step(1)],
+            options=analyzer_pb2.LimitOptions(max_error_percent=0),
+        ), timeout=5)
+        # Неподтверждённый предел: confirmed по умолчанию false
+        self.assertFalse(response.limit.confirmed)
+        self.assertTrue(response.HasField("diagnosis"))
+        self.assertEqual(response.diagnosis.status, analyzer_pb2.DIAGNOSIS_STATUS_TOO_FEW_STEPS)
+        self.assertEqual(response.diagnosis.cause, analyzer_pb2.CAUSE_UNSPECIFIED)
+        self.assertEqual(response.diagnosis.confidence, analyzer_pb2.CONFIDENCE_UNSPECIFIED)
+        self.assertEqual(list(response.diagnosis.evidence), [])
+
+    def test_target_headers_and_body_survive_serialization(self):
+        target = common_pb2.Target(
+            url="http://abstock:8080/api/orders",
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Empty": ""},
+            body='{"note": "тест"}',
+        )
+        decoded = common_pb2.Target.FromString(target.SerializeToString())
+        self.assertEqual(decoded.method, "POST")
+        self.assertEqual(dict(decoded.headers), {"Content-Type": "application/json", "X-Empty": ""})
+        self.assertEqual(decoded.body, '{"note": "тест"}')
+        # GET без заголовков и тела: пустые значения по умолчанию, как у старых координаторов
+        empty = common_pb2.Target.FromString(common_pb2.Target(url="http://x/", method="GET").SerializeToString())
+        self.assertEqual(dict(empty.headers), {})
+        self.assertEqual(empty.body, "")
+
+    def test_diagnosis_enums_survive_serialization(self):
+        diagnosis = analyzer_pb2.Diagnosis(
+            status=analyzer_pb2.DIAGNOSIS_STATUS_DIAGNOSED,
+            cause=analyzer_pb2.CAUSE_SATURATION,
+            confidence=analyzer_pb2.CONFIDENCE_HIGH,
+            explanation="насыщение",
+            evidence=["пропускная упёрлась в 340 запр/с"],
+        )
+        restored = analyzer_pb2.Diagnosis.FromString(diagnosis.SerializeToString())
+        self.assertEqual(restored, diagnosis)
+        self.assertEqual(analyzer_pb2.Cause.Name(restored.cause), "CAUSE_SATURATION")
+        self.assertEqual(analyzer_pb2.Confidence.Name(restored.confidence), "CONFIDENCE_HIGH")
 
     def test_absent_options_are_distinct_from_explicit_zero(self):
         options = analyzer_pb2.LimitOptions()
@@ -113,6 +172,14 @@ class ContractsTests(unittest.TestCase):
         self.assertIn("rate_percent", exported["errors"])
         self.assertNotIn("requestCount", exported)
         self.assertEqual(parse_steps(result)[0].request_count, step.request_count)
+        self.assertNotIn("successful_completed_in_step", exported)
+
+        step.successful_completed_in_step = 0
+        self.assertEqual(step_to_json(step)["successful_rps_in_step"], 0.0)
+        step.successful_completed_in_step = 125
+        exported = step_to_json(step)
+        self.assertEqual(exported["successful_completed_in_step"], 125)
+        self.assertEqual(exported["successful_rps_in_step"], 12.5)
 
     def test_skipped_requests_are_not_interpreted_as_a_service_limit(self):
         result = run_to_json("generator-overload", "completed", [measured_step(skipped=2)])

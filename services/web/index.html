@@ -3,6 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Устанавливаем тему до первой отрисовки.
+      (() => {
+        let preference
+        let decorations = false
+        try {
+          preference = localStorage.getItem('bendmark.theme')
+          decorations = localStorage.getItem('bendmark.decorations') === 'true'
+        } catch {
+          // Хранилище может быть заблокировано настройками браузера.
+        }
+        const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
+        document.documentElement.dataset.theme =
+          preference === 'light' || preference === 'dark' || preference === 'new-year'
+            ? preference
+            : dark ? 'dark' : 'light'
+        document.documentElement.toggleAttribute('data-decorations', preference === 'new-year' || decorations)
+      })()
+    </script>
     <title>Bendmark</title>
   </head>
   <body>

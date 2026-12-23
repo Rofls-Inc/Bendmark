@@ -1,0 +1,156 @@
+.desktop-compare .compare-panel-head {
+  margin: calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0;
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.desktop-compare .compare-panel-head :is(h2, h3) {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.desktop-compare .field .label {
+  color: var(--text-2);
+}
+
+.desktop-compare .control {
+  background: var(--surface-2);
+}
+
+.compare-run-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--s-3);
+}
+
+.compare-run-choice > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-control);
+  color: var(--accent);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+
+.desktop-compare .compare-results > .compare-panel-head {
+  align-items: center;
+}
+
+.desktop-compare .compare-results .field {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.desktop-compare .compare-results .control {
+  height: 30px;
+}
+
+.desktop-compare .compare-results .stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.desktop-compare .compare-stat {
+  padding: var(--s-1) var(--s-4);
+}
+
+.desktop-compare .compare-stat:first-child {
+  padding-left: 0;
+}
+
+.desktop-compare .compare-stat + .compare-stat {
+  border-left: 1px solid var(--line-1);
+}
+
+.desktop-compare .compare-stat .label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.desktop-compare .compare-value {
+  color: var(--text-1);
+  font-size: clamp(16px, 1.45vw, 21px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.desktop-compare .compare-value small {
+  white-space: nowrap;
+}
+
+.desktop-compare .compare-plots {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: stretch;
+}
+
+.desktop-compare .compare-plot {
+  padding: var(--s-4);
+}
+
+.compare-plot-p99 { --compare-series: var(--series-p99); }
+.compare-plot-errors { --compare-series: var(--bad); }
+.compare-plot-successful { --compare-series: var(--series-throughput); }
+
+.compare-plot-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  margin-top: auto;
+}
+
+.compare-plot-key :is(.compare-key-before, .compare-key-after) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.compare-plot-key :is(.compare-key-before, .compare-key-after)::before {
+  width: 14px;
+  border-top: 2px solid var(--compare-series);
+  content: '';
+}
+
+.compare-plot-key .compare-key-before::before {
+  border-top-style: dashed;
+}
+
+.compare-key-load {
+  margin-left: auto;
+}
+
+.desktop-compare .compare-steps th {
+  height: 34px;
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: normal;
+}
+
+.desktop-compare .compare-unit {
+  white-space: nowrap;
+}
+
+.desktop-compare .compare-steps .compare-selected td {
+  background: var(--accent-soft);
+}
+
+.desktop-compare .compare-steps .compare-selected td:first-child {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.desktop-compare .compare-settings > summary {
+  width: fit-content;
+  color: var(--text-1);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.desktop-compare .compare-settings[open] > summary {
+  margin-bottom: var(--s-3);
+}
